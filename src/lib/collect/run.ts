@@ -4,6 +4,7 @@ import type { NormalizedOffer } from "@/lib/domain/offer";
 import { fetchBoard, SEED_BOARDS, type Ats, type Board } from "./connectors/ats";
 import type { Keep, Wanted } from "./connectors/ats-more";
 import { core, titleRelevance } from "@/lib/scoring/relevance";
+import { overseasPlaces } from "@/lib/domain/geo";
 import { detectExperience, detectExperienceLevel, detectRemote, detectSalary } from "@/lib/domain/signals";
 import { fetchAdzuna, isAdzunaConfigured, type SearchQuery } from "./connectors/adzuna";
 import { fetchJooble, isJoobleConfigured } from "./connectors/jooble";
@@ -300,7 +301,7 @@ export async function upsertOffers(db: SupabaseClient, offers: NormalizedOffer[]
         company_id: companyIds.get(companyKey(o.company.name)),
         title: o.title,
         location_raw: o.locationRaw,
-        places: o.places,
+        places: overseasPlaces(o.places, o.description) ?? o.places,
         // The location field may say nothing about remote work while the description does.
         remote: o.remote === "unknown" ? (detectRemote(o.description) ?? "unknown") : o.remote,
         remote_scope: o.remoteScope,

@@ -25,3 +25,13 @@ describe("lieux : outre-mer et États-Unis", () => {
     expect(at("Union Européenne, , France")[0]?.country).not.toBe("RE");
   });
 });
+
+describe("code postal d'outre-mer écrit dans l'annonce", () => {
+  it("Saint-Denis (97400) est à La Réunion, même si la source dit Seine-Saint-Denis", async () => {
+    const { overseasPlaces } = await import("@/lib/domain/geo");
+    const idf = [{ city: "Saint Denis", region: "IDF", country: "FR" }];
+    expect(overseasPlaces(idf, "Poste basé à Saint-Denis (97400) - à pourvoir dès que possible.")).toEqual([{ city: "Saint Denis", country: "RE" }]);
+    expect(overseasPlaces(idf, "Animer les réunions d'équipe à Saint-Denis.")).toBeNull();
+    expect(overseasPlaces(idf, "Basé à Saint-Denis. Nos agences : Paris, Lyon, Saint-Pierre 97410.")).toBeNull();
+  });
+});

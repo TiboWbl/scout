@@ -1,3 +1,5 @@
+import { overseasPlaces } from "@/lib/domain/geo";
+import type { Place } from "@/lib/domain/offer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { detectContract, detectExperience, detectExperienceLevel, detectRemote, detectSalary } from "@/lib/domain/signals";
 import { fromUrl } from "./manual";
@@ -13,7 +15,7 @@ const ENGINES = ["adzuna", "jooble", "careerjet", "france-travail"];
 export const isExcerptOnly = (o: { description: string | null; sources: string[] }) =>
   (o.description ?? "").length < EXCERPT_LENGTH && o.sources.every((s) => ENGINES.includes(s));
 
-type Row = { id: string; title: string; description: string | null; apply_url: string; contract: string; remote?: string; sources: string[] };
+type Row = { id: string; title: string; description: string | null; apply_url: string; contract: string; remote?: string; sources: string[]; places?: Place[] };
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128 Safari/537.36";
 // What a closed posting says once it is taken down, on engines and career sites alike.
@@ -52,6 +54,8 @@ async function completeOne(db: SupabaseClient, o: Row): Promise<"full" | "gone" 
         experience_level: detectExperienceLevel(text),
         salary_text: detectSalary(text),
         ...(o.remote === "unknown" && detectRemote(text) ? { remote: detectRemote(text) } : {}),
+        // The full text may write an overseas postcode the engine's location field missed.
+        ...(o.places && overseasPlaces(o.places, text) ? { places: overseasPlaces(o.places, text) } : {}),
         contract: o.contract === "unknown" ? detectContract(o.title, null, text) : o.contract,
         // The employer's own page beats a search-engine redirect for applying.
         ...(full && /greenhouse|lever|ashby|smartrecruiters|workable|recruitee|teamtailor|personio/.test(head!.url) ? { apply_url: head!.url } : {}),
@@ -71,7 +75,7 @@ export async function verifyEngineOffers(db: SupabaseClient, { limit = 1000, eve
   const cutoff = new Date(Date.now() - everyDays * 86_400_000).toISOString();
   const { data } = await db
     .from("offers")
-    .select("id, title, description, apply_url, contract, remote, sources, completed_at")
+    .select("id, title, description, apply_url, contract, remote, sources, places, completed_at")
     .is("archived_at", null)
     .containedBy("sources", ENGINES)
     .or(`completed_at.is.null,completed_at.lt.${cutoff}`)

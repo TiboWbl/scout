@@ -35,7 +35,14 @@ export async function POST(request: Request) {
         const r = await Promise.race([resolveCompany(admin, input), new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 25_000))]);
         const typed = typeof input === "string" ? input : [input.name, input.site].filter(Boolean).join(" · ");
         const { error } = await auth.supabase.from("favorite_companies").upsert({ user_id: auth.user.id, company_id: r.companyId, input: typed });
-        return error ? { input: typed, error: true } : { input: typed, name: r.name, found: r.found, platform: r.platform, offers: r.offers };
+        if (error) return { input: typed, error: true };
+        // What the person needs to check it is the right company: its name, site and logo, and the offers
+        // Scout has for it now.
+        const [{ data: company }, { count }] = await Promise.all([
+          admin.from("companies").select("name, domain, brand, ats").eq("id", r.companyId).single(),
+          admin.from("offers").select("id", { count: "exact", head: true }).eq("company_id", r.companyId).is("archived_at", null),
+        ]);
+        return { input: typed, companyId: r.companyId, name: company?.name ?? r.name, domain: company?.domain ?? null, brand: company?.brand ?? null, read: Boolean(company?.ats), platform: r.platform, offers: Math.max(count ?? 0, r.offers) };
       } catch {
         return { input: typeof input === "string" ? input : (input.name ?? input.site), error: true };
       }

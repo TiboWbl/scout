@@ -138,6 +138,24 @@ const OVERSEAS: [RegExp, string][] = [
   [/\bpolynesie( francaise)?\b|\bfrench polynesia\b|\btahiti\b|\bpapeete\b/, "PF"],
 ];
 
+// The source may place an overseas offer on the mainland (Adzuna: "Saint-Denis, Seine-Saint-Denis" for a
+// post "basé à Saint-Denis (97400)"). An overseas postcode written right after the town, in the offer
+// itself, wins. Only a postcode next to the town counts: "réunion" alone is a meeting.
+const OVERSEAS_POSTCODE: Record<string, string> = { "971": "GP", "972": "MQ", "973": "GF", "974": "RE", "976": "YT" };
+export function overseasPlaces(places: Place[], text: string | null | undefined): Place[] | null {
+  if (!text) return null;
+  const t = flat(text);
+  let changed = false;
+  const out = places.map((p) => {
+    if (!p.city || p.country !== "FR") return p;
+    const m = new RegExp(`\\b${flat(p.city)}\\b[^.\\n]{0,20}?\\b(97[1-46])\\d\\d\\b`).exec(t);
+    if (!m) return p;
+    changed = true;
+    return { city: p.city, country: OVERSEAS_POSTCODE[m[1]] };
+  });
+  return changed ? out : null;
+}
+
 function parseSegment(segment: string): Place | null {
   const n = flat(segment);
   if (!n) return null;

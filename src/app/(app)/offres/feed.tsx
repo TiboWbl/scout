@@ -9,6 +9,7 @@ import type { Level } from "@/lib/domain/offer";
 import { rank } from "@/lib/scoring/judge";
 import { isFresh, placeLabel, STALE_DAYS } from "@/lib/format";
 import { OfferCard } from "@/components/offers/offer-card";
+import { ALREADY_APPLIED } from "@/components/offers/nope-menu";
 import { OfferPanel } from "@/components/offers/offer-panel";
 import { CompanyLogo } from "@/components/company-logo";
 import { EditSearchButton, SearchPanel } from "@/components/search-panel";
@@ -128,6 +129,8 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
   const [applying, setApplying] = useState<FeedItem | null>(null);
   const [askApplied, setAskApplied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // Offers just added to the tracking: hidden at once, before the page reloads without them.
+  const [applied, setApplied] = useState<Set<string>>(new Set());
   // The sort runs across the whole app (see SortingProvider); the demo has none.
   const progress = useSortingProgress();
 
@@ -159,16 +162,17 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
     const byRank = (a: FeedItem, b: FeedItem) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || open(a) - open(b) || day(b) - day(a) || rank(b, openness) - rank(a, openness);
     // The previous search's selection, while the new one is sorted: shown apart, never counted, so the
     // counts only grow as new verdicts land.
-    const visible = items.filter((i) => !i.dismissed && !i.previous);
+    const live = items.filter((i) => !applied.has(i.offer.id));
+    const visible = live.filter((i) => !i.dismissed && !i.previous);
     return {
-      waiting: items.filter((i) => i.previous && !i.dismissed && i.level !== "ecartee").sort(byRank),
+      waiting: live.filter((i) => i.previous && !i.dismissed && i.level !== "ecartee").sort(byRank),
       main: visible.filter((i) => i.level !== "ecartee" && !i.out_of_zone).sort(byRank),
       outOfZone: visible.filter((i) => i.level !== "ecartee" && i.out_of_zone && isExceptional(i)).sort(byRank),
       // A search looks everywhere: an offer outside the zone is still the one the person may be looking for.
       elsewhere: visible.filter((i) => i.level !== "ecartee" && i.out_of_zone).sort(byRank),
-      set_aside: items.filter((i) => !i.previous && (i.dismissed || i.level === "ecartee" || (i.out_of_zone && !isExceptional(i)))),
+      set_aside: live.filter((i) => !i.previous && (i.dismissed || i.level === "ecartee" || (i.out_of_zone && !isExceptional(i)))),
     };
-  }, [items, openness, starter]);
+  }, [items, openness, starter, applied]);
 
   // Model-set-aside offers are counted server-side; dismissed and out-of-zone ones are already here.
   const excludedTotal = excludedCount + set_aside.filter((i) => i.level !== "ecartee").length;
@@ -239,6 +243,11 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
     onOpen: () => setOpenId(item.offer.id),
     onSave: () => act(item.offer.id, { saved: !item.saved }, { saved: !item.saved }),
     onNope: (reason: string) => {
+      if (reason === ALREADY_APPLIED) {
+        if (openId === item.offer.id) setOpenId(null);
+        void addToTracking(item);
+        return;
+      }
       act(item.offer.id, { dismissed: true, reason }, { dismissed: true });
       if (openId === item.offer.id) setOpenId(null);
       setToast("C'est noté, Scout en tiendra compte.");
@@ -252,15 +261,28 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
 
   async function confirmApplied() {
     if (!applying) return;
-    const { offer } = applying;
+    const item = applying;
     setAskApplied(false);
     setApplying(null);
+    await addToTracking(item);
+  }
+
+  // Applied (here or elsewhere): the offer goes to the tracking and leaves Offres at once.
+  async function addToTracking(item: FeedItem) {
+    const { offer } = item;
     if (demo) return setToast("En démo, rien n'est enregistré : dans ton compte, l'offre irait dans ton suivi.");
+    setApplied((s) => new Set(s).add(offer.id));
     const res = await fetch("/api/applications", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ offerId: offer.id, title: offer.title, company: offer.company.name, url: offer.apply_url, stage: "postule" }),
     });
+    if (!res.ok)
+      setApplied((s) => {
+        const next = new Set(s);
+        next.delete(offer.id);
+        return next;
+      });
     setToast(res.ok ? "Candidature ajoutée au suivi. Bonne chance !" : "L'ajout au suivi n'a pas marché, réessaie depuis l'offre.");
     if (res.ok) router.refresh();
   }

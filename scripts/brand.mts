@@ -19,7 +19,6 @@ async function font(family: string, axes: string): Promise<opentype.Font> {
 }
 
 const display = await font("Bricolage+Grotesque", "opsz,wght@96,800");
-const body = await font("Inter", "wght@500");
 const strong = await font("Inter", "wght@700");
 const semi = await font("Inter", "wght@600");
 

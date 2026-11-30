@@ -10,19 +10,22 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
   const version: number = profile?.criteria_version ?? 0;
 
   // Set-aside offers are only counted here; the "Écartées" view loads them on demand.
-  const [selected, actions, favorites, activeCount, scoredCount] = await Promise.all([
+  const [selected, actions, favorites, appliedRows, activeCount, scoredCount] = await Promise.all([
     db.from("offer_scores").select(SCORE_SELECT).eq("user_id", userId).eq("criteria_version", version).neq("level", "ecartee").limit(1500),
     db.from("user_offers").select("offer_id, saved, dismissed").eq("user_id", userId),
     db.from("favorite_companies").select("company_id").eq("user_id", userId),
+    // Offers the person applied to live in the tracking, not in Offres.
+    db.from("applications").select("offer_id").eq("user_id", userId).not("offer_id", "is", null),
     db.from("offers").select("id", { count: "exact", head: true }).is("archived_at", null),
     // Sorted offers still active: scores of archived offers must not hide offers waiting to be sorted.
     db.from("offer_scores").select("offer_id, offer:offers!inner(archived_at)", { count: "exact", head: true }).eq("user_id", userId).eq("criteria_version", version).is("offer.archived_at", null),
   ]);
 
   const actionByOffer = new Map((actions.data ?? []).map((a) => [a.offer_id, a]));
+  const applied = new Set((appliedRows.data ?? []).map((a) => a.offer_id as string));
   type Row = Omit<FeedItem, "offer" | "saved" | "dismissed"> & { offer: (FeedItem["offer"] & { archived_at: string | null }) | null };
   const items: FeedItem[] = withoutEngineCopies(((selected.data ?? []) as unknown as Row[])
-    .filter((r) => r.offer && !r.offer.archived_at)
+    .filter((r) => r.offer && !r.offer.archived_at && !applied.has(r.offer.id))
     .map((r) => ({
       ...r,
       offer: r.offer!,
@@ -51,7 +54,7 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
       for (const r of data ?? []) judged.add(r.offer_id as string);
     }
     for (const r of candidates)
-      if (!shown.has(r.offer!.id) && !judged.has(r.offer!.id))
+      if (!shown.has(r.offer!.id) && !judged.has(r.offer!.id) && !applied.has(r.offer!.id))
         items.push({ ...r, offer: r.offer!, previous: true, saved: actionByOffer.get(r.offer!.id)?.saved ?? false, dismissed: actionByOffer.get(r.offer!.id)?.dismissed ?? false });
   }
 
