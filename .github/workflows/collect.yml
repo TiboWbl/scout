@@ -35,9 +35,13 @@ jobs:
       JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
       GMAIL_USER: ${{ secrets.GMAIL_USER }}
       GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-      LLM_PROVIDER: mistral
-      LLM_MODEL_FAST: ministral-14b-2512
-      LLM_MODEL_STRONG: ministral-14b-2512
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      # Free models, tried in order: Groq (no card), then an open model run on this machine (no account,
+      # nothing leaves it). Mistral's free API ended in November 2026.
+      LLM_PROVIDERS: groq,ollama
+      OLLAMA_URL: http://127.0.0.1:11434
+      OLLAMA_MODEL: qwen2.5:7b-instruct
+      OLLAMA_MODELS: /home/runner/.ollama/models
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -52,9 +56,32 @@ jobs:
       # the digest or the demo.
       - name: Collecte
         run: npm run collect
+      # The open model, kept between passes (a few GB): installed with its official script, started, then
+      # used to read the offers when Groq cannot.
+      - name: Modèle local (cache)
+        if: ${{ !cancelled() }}
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.ollama/models
+          key: ollama-${{ env.OLLAMA_MODEL }}
+      - name: Modèle local (démarrage)
+        if: ${{ !cancelled() }}
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama 2>/dev/null || true
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf "$OLLAMA_URL/api/version" > /dev/null && break; sleep 1; done
+          ollama pull "$OLLAMA_MODEL"
+      - name: Lecture des offres, une fois pour tous
+        id: facts
+        if: ${{ !cancelled() }}
+        run: npm run facts -- --minutes 25
       - name: Tri des nouvelles offres
         id: sort
         if: ${{ !cancelled() }}
+        # The per-person reading never uses the local model: far too slow for every offer and every person.
+        env:
+          LLM_PROVIDERS: groq
         run: npm run score:all
       - name: Marché de chaque métier recherché
         if: ${{ !cancelled() }}
@@ -71,8 +98,8 @@ jobs:
         if: ${{ failure() }}
         run: npm run alert
       - name: Alerte si l'IA ne répond plus
-        if: ${{ !failure() && steps.sort.outputs.llm_down == 'true' }}
+        if: ${{ !failure() && (steps.sort.outputs.llm_down == 'true' || steps.facts.outputs.llm_down == 'true') }}
         run: npm run alert -- --llm
       - name: Fin de panne
-        if: ${{ success() && steps.sort.outputs.llm_down != 'true' }}
+        if: ${{ success() && steps.sort.outputs.llm_down != 'true' && steps.facts.outputs.llm_down != 'true' }}
         run: npm run alert -- --clear
