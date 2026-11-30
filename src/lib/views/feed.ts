@@ -10,15 +10,16 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
   const version: number = profile?.criteria_version ?? 0;
 
   // Set-aside offers are only counted here; the "Écartées" view loads them on demand.
-  const [selected, actions, favorites, appliedRows, activeCount, scoredCount] = await Promise.all([
+  const [selected, actions, favorites, appliedRows, activeCount, left] = await Promise.all([
     db.from("offer_scores").select(SCORE_SELECT).eq("user_id", userId).eq("criteria_version", version).neq("level", "ecartee").limit(1500),
     db.from("user_offers").select("offer_id, saved, dismissed").eq("user_id", userId),
     db.from("favorite_companies").select("company_id").eq("user_id", userId),
     // Offers the person applied to live in the tracking, not in Offres.
     db.from("applications").select("offer_id").eq("user_id", userId).not("offer_id", "is", null),
     db.from("offers").select("id", { count: "exact", head: true }).is("archived_at", null),
-    // Sorted offers still active: scores of archived offers must not hide offers waiting to be sorted.
-    db.from("offer_scores").select("offer_id, offer:offers!inner(archived_at)", { count: "exact", head: true }).eq("user_id", userId).eq("criteria_version", version).is("offer.archived_at", null),
+    // What is left to sort, in one query: sorted = online - left (the count joined with every score was the
+    // slowest query of the page).
+    db.rpc("pending_count", { p_user: userId, p_version: version }),
   ]);
 
   const actionByOffer = new Map((actions.data ?? []).map((a) => [a.offer_id, a]));
@@ -36,7 +37,8 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
   // Set aside = sorted and still online, minus the selection: one count fewer to wait for (the
   // direct count was the slowest query of the page).
   const shownOnline = ((selected.data ?? []) as unknown as Row[]).filter((r) => r.offer && !r.offer.archived_at).length;
-  const pending = Math.max(0, (activeCount.count ?? 0) - (scoredCount.count ?? 0));
+  const pending = typeof left.data === "number" ? left.data : 0;
+  const scoredCount = Math.max(0, (activeCount.count ?? 0) - pending);
 
   // A search just changed and is being sorted: the previous selection stays on screen, marked as such,
   // until each offer gets its new verdict (never an empty page while Scout reads).
@@ -64,7 +66,7 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
     pending,
     // Starting out (2 years or less): offers open to a beginner come first within each level.
     starter: (criteria.experienceYears ?? 99) <= 2,
-    excludedCount: Math.max(0, (scoredCount.count ?? 0) - shownOnline),
+    excludedCount: Math.max(0, scoredCount - shownOnline),
     favoriteCompanyIds: (favorites.data ?? []).map((f) => f.company_id as string),
     criteriaVersion: version,
     total: activeCount.count ?? 0,

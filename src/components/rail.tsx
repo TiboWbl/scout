@@ -36,7 +36,8 @@ export function Rail({ items, firstName, avatarUrl, isAdmin, home = "/", footer 
   // The sort goes on while the person is elsewhere: where it stands, one click from Offres.
   const sorting = useSortingProgress();
   const percent = sorting ? sortingPercent(sorting) : null;
-  const sortingPill = sorting && !pathname.startsWith("/offres") && (
+  // Paused (model unavailable): nothing spins in the menu, Offres says why.
+  const sortingPill = sorting && !sorting.paused && !pathname.startsWith("/offres") && (
     <Link href="/offres" className="flex items-center gap-2 rounded-[14px] px-3.5 py-2 text-[13px] text-muted hover:bg-pill-solid hover:text-ink" role="status">
       <span aria-hidden className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-brand/25 border-t-brand" />
       {percent !== null ? `Tri en cours · ${percent} %` : "Tri en cours…"}

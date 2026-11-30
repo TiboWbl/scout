@@ -32,12 +32,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // What is left to sort for the current search, for the sort that runs across the whole app.
   const version: number = profile.criteria_version ?? 0;
-  const [active, scored, { data: lastRun }] = await Promise.all([
-    supabase.from("offers").select("id", { count: "exact", head: true }).is("archived_at", null),
-    supabase.from("offer_scores").select("offer_id, offer:offers!inner(archived_at)", { count: "exact", head: true }).eq("user_id", user.id).eq("criteria_version", version).is("offer.archived_at", null),
+  const [{ data: left }, { data: lastRun }] = await Promise.all([
+    supabase.rpc("pending_count", { p_user: user.id, p_version: version }),
     createAdminClient().from("collection_runs").select("started_at").order("started_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const pending = Math.max(0, (active.count ?? 0) - (scored.count ?? 0));
+  const pending = typeof left === "number" ? left : 0;
   // A collection that just ran sorts everyone's new offers itself: the visit does not do it a second
   // time, unless the search was just changed and is awaited.
   const ciSorting = Boolean(lastRun && now - new Date(lastRun.started_at).getTime() < 40 * 60_000);

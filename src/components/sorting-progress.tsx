@@ -4,7 +4,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 // `toRead`: the offers the model reads, known once the quick gates have set the rest aside.
-type Progress = { remaining: number; toRead?: number; note?: string };
+// `paused`: the model is unavailable; the sort stops asking and says so, without a spinner.
+type Progress = { remaining: number; toRead?: number; note?: string; paused?: boolean };
 
 // The sort runs for the whole app, not one page: started once per search (its version), it goes on while
 // the person moves between pages, and every page reads the same progress. Each call fits a serverless
@@ -46,7 +47,13 @@ export function SortingProvider({ pending, enabled, version, children }: { pendi
         if (!res?.ok) {
           const body = (await res?.json().catch(() => null)) as { error?: string; retry?: boolean } | null;
           failures++;
-          // The model is unreachable: say so and keep trying, never fall back to a rough guess.
+          // The model is unreachable: never a rough guess, and no endless spinner either. The sort stops
+          // here; the scheduled pass (or the next visit) takes it up again.
+          if (body?.retry) {
+            if (shown) setProgress({ remaining, toRead, paused: true, note: "Le tri par l'IA est en pause pour l'instant. Tes offres déjà triées restent là, et Scout reprendra de lui-même." });
+            if (onOffres.current) router.refresh();
+            return;
+          }
           const delay = body?.retry ? 30_000 : Math.min(5_000 * failures, 30_000);
           if (shown) setProgress({ remaining, toRead, note: body?.retry ? `${body.error} Nouvel essai dans 30 secondes.` : "Petite coupure, Scout reprend dans un instant." });
           if (failures >= 10) {
@@ -102,9 +109,11 @@ export function SortingBanner({ progress, total, excluded = null, shown = 1 }: {
   return (
     <div className="mt-5 rounded-2xl bg-brand-soft px-4 py-3.5 text-sm" role="status">
       <div className="flex items-center gap-3">
-        <span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-brand/25 border-t-brand" />
+        {!progress.paused && <span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-brand/25 border-t-brand" />}
         <p className="font-semibold">
-          {reading
+          {progress.paused
+            ? `Tri en pause : ${progress.remaining.toLocaleString("fr-FR")} offres attendent d'être lues`
+            : reading
             ? `Scout lit les ${of.toLocaleString("fr-FR")} offres proches de ton métier : ${done.toLocaleString("fr-FR")} lues, encore ${minutes} min environ`
             : "Scout écarte d'abord les offres hors de ta recherche…"}
         </p>
