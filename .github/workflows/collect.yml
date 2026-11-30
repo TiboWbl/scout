@@ -48,18 +48,31 @@ jobs:
       - name: Découverte de pages carrière
         if: github.event.schedule == '30 4 * * 1' || inputs.discover
         run: npm run discover -- --crawls 2 --names 300
+      # Each step runs even if one before failed: a sort without the model must not stop the market,
+      # the digest or the demo.
       - name: Collecte
         run: npm run collect
       - name: Tri des nouvelles offres
+        id: sort
+        if: ${{ !cancelled() }}
         run: npm run score:all
       - name: Marché de chaque métier recherché
+        if: ${{ !cancelled() }}
         run: npm run market
       - name: Email des nouveaux coups de cœur
         # At most one email a day per person, only with new crushes; nothing if not configured.
+        if: ${{ !cancelled() }}
         run: npm run digest
       - name: Démo publique (profil fictif, suivi rafraîchi)
+        if: ${{ !cancelled() }}
         run: npm run demo:seed
       - name: Alerte si un passage a échoué
-        # Only when a step above failed: one email to the account that runs Scout.
-        if: failure()
+        # One email per outage, not one per pass (see scripts/alert.mts).
+        if: ${{ failure() }}
         run: npm run alert
+      - name: Alerte si l'IA ne répond plus
+        if: ${{ !failure() && steps.sort.outputs.llm_down == 'true' }}
+        run: npm run alert -- --llm
+      - name: Fin de panne
+        if: ${{ success() && steps.sort.outputs.llm_down != 'true' }}
+        run: npm run alert -- --clear

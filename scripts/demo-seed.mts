@@ -12,8 +12,9 @@ const db = createAdminClient();
 const id = await ensureDemoProfile(db);
 
 for (let call = 0; call < 40; call++) {
-  const progress = await runScoring(db, id, 50_000, db);
-  if (progress.remaining === 0) break;
+  // The model unavailable: the demo keeps the offers already sorted, and the next pass sorts the rest.
+  const progress = await runScoring(db, id, 50_000, db).catch(() => null);
+  if (!progress || progress.remaining === 0) break;
 }
 
 // Favourites: well-known companies of the shared directory whose career page Scout reads.

@@ -342,7 +342,7 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
       favorite: favoriteIds.has(offer.company_id),
       titleMatch: batchTitle.get(offer.id),
     }));
-    running.push(
+    const job =
       judgeBatch(inputs, criteria, cv, experienceYears, favoriteNames, feedback).then(async (results) => {
         const rows = batch
           .filter(({ offer }) => results.has(offer.id))
@@ -367,8 +367,11 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
         scoredNow += rows.length;
         // Offers the model skipped stay unscored and are picked up again by the next call.
         missed += batch.length - rows.length;
-      }).finally(() => finished++),
-    );
+      }).finally(() => finished++);
+    // Handled at once: a batch refused while the next ones start (the model unavailable) would otherwise
+    // be an unhandled rejection, and stop the whole process instead of being sorted again next call.
+    job.catch(() => undefined);
+    running.push(job);
     // Launch at the queue's pace, so the time check above reflects when the batch really starts.
     await new Promise((r) => setTimeout(r, MIN_INTERVAL_MS));
   }
