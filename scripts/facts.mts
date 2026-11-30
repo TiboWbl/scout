@@ -20,6 +20,10 @@ const arg = (name: string) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 const budgetMs = Number(arg("minutes") ?? 20) * 60_000;
+// Several machines side by side (--shard 3 --shards 8): each reads its own share of the offers, by id.
+const shards = Math.max(1, Number(arg("shards") ?? 1));
+const shard = Number(arg("shard") ?? 0) % shards;
+const mine = (id: string) => shards === 1 || parseInt(id.replace(/-/g, "").slice(-6), 16) % shards === shard;
 const started = Date.now();
 const db = createAdminClient();
 
@@ -46,7 +50,9 @@ for (let f = 0; ; f += 1000) {
   if (!data || data.length < 1000) break;
 }
 const wanted = rows.filter(
-  (o) => (o.company_id && favorite.has(o.company_id)) || searches.some(({ c, years }) => titleRelevance(o.title, c) >= 3 && prefilter({ ...o, companyName: o.company?.name ?? "" } as never, c, years).pass),
+  (o) =>
+    mine(o.id) &&
+    ((o.company_id && favorite.has(o.company_id)) || searches.some(({ c, years }) => titleRelevance(o.title, c) >= 3 && prefilter({ ...o, companyName: o.company?.name ?? "" } as never, c, years).pass)),
 );
 
 const llm = (() => {

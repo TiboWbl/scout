@@ -1,0 +1,59 @@
+# Reads each offer once, for everyone, with an open model run on the machine itself (no account, no key,
+# nothing leaves it): every hour on one machine, so a new offer is read within the hour; started by
+# hand, on 8 machines side by side, to catch up a backlog. Logs aggregated counts only (public repo).
+name: Lecture des offres
+
+on:
+  schedule:
+    - cron: "40 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: read
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[0,1,2,3,4,5,6,7]' || '[0]') }}
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      LLM_PROVIDERS: groq,ollama
+      OLLAMA_URL: http://127.0.0.1:11434
+      # 3 billion parameters: fast enough on the runner's 4 processors, enough to read facts.
+      OLLAMA_MODEL: qwen2.5:3b-instruct
+      # Room for the instructions and the posting (Ollama reads 2,048 tokens by default and cuts the rest).
+      OLLAMA_CONTEXT_LENGTH: 8192
+      OLLAMA_MODELS: /home/runner/.ollama/models
+      SHARDS: ${{ github.event_name == 'workflow_dispatch' && 8 || 1 }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Modèle local (cache)
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.ollama/models
+          key: ollama-${{ env.OLLAMA_MODEL }}
+      - name: Modèle local (démarrage)
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama 2>/dev/null || true
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf "$OLLAMA_URL/api/version" > /dev/null && break; sleep 1; done
+          ollama pull "$OLLAMA_MODEL"
+      - name: Lecture des offres, une fois pour tous
+        run: npm run facts -- --minutes 45 --shard ${{ matrix.shard }} --shards ${{ env.SHARDS }}

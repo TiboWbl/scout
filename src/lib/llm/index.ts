@@ -164,7 +164,7 @@ function source(name: string): LlmProvider | null {
       name,
       url: `${process.env.OLLAMA_URL.replace(/\/$/, "")}/v1`,
       key: null,
-      models: list(process.env.OLLAMA_MODEL, ["qwen2.5:7b-instruct"]),
+      models: list(process.env.OLLAMA_MODEL, ["qwen2.5:3b-instruct"]),
       serial: true,
       // A machine without a graphics card reads a long posting slowly.
       timeoutMs: 240_000,

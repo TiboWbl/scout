@@ -40,7 +40,10 @@ jobs:
       # nothing leaves it). Mistral's free API ended in November 2026.
       LLM_PROVIDERS: groq,ollama
       OLLAMA_URL: http://127.0.0.1:11434
-      OLLAMA_MODEL: qwen2.5:7b-instruct
+      # 3 billion parameters: fast enough on the runner's 4 processors, enough to read facts.
+      OLLAMA_MODEL: qwen2.5:3b-instruct
+      # Room for the instructions and the posting (Ollama reads 2,048 tokens by default and cuts the rest).
+      OLLAMA_CONTEXT_LENGTH: 8192
       OLLAMA_MODELS: /home/runner/.ollama/models
     steps:
       - uses: actions/checkout@v5
@@ -75,7 +78,7 @@ jobs:
       - name: Lecture des offres, une fois pour tous
         id: facts
         if: ${{ !cancelled() }}
-        run: npm run facts -- --minutes 25
+        run: npm run facts -- --minutes 10
       - name: Tri des nouvelles offres
         id: sort
         if: ${{ !cancelled() }}

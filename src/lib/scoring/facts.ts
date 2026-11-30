@@ -93,7 +93,8 @@ export function checkedFacts(raw: unknown, description: string): OfferFacts | nu
 }
 
 export async function readOffer(llm: LlmProvider, offer: { title: string; company: string; description: string }): Promise<OfferFacts | null> {
-  const user = `Intitulé : ${offer.title}\nEntreprise : ${offer.company}\n\n${focusedExcerpt(offer.description)}`;
+  // 2,400 characters, the requirements kept whole: enough to read the facts, quick on a small machine.
+  const user = `Intitulé : ${offer.title}\nEntreprise : ${offer.company}\n\n${focusedExcerpt(offer.description, 2400)}`;
   return checkedFacts(await llm.json({ system: SYSTEM, user, tier: "fast" }), offer.description);
 }
 
