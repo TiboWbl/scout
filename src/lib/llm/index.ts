@@ -1,5 +1,13 @@
-// Provider-agnostic LLM access. Switching provider = changing LLM_PROVIDER.
-// Callers only ever send redacted content: no name, email, phone or address reaches a provider.
+// Provider-agnostic LLM access. Callers only ever send redacted content: no name, email, phone or
+// address reaches a provider.
+//
+// Several free sources, tried in order (LLM_PROVIDERS, default: every one configured):
+// - groq: free plan without a card, fast; several models, each with its own daily quota;
+// - ollama: an open model run on the machine itself (the scheduled job installs it): no account, no
+//   key, no quota, nothing leaves the machine; slower, so it is the fallback;
+// - mistral: kept for a paid key (its free API ended in November 2026).
+// A model that refuses (quota, outage, plan) hands over to the next one; when none answers, the
+// caller gets LlmUnavailableError and says so: never an approximate result.
 
 export type Tier = "fast" | "strong";
 
@@ -9,66 +17,9 @@ export interface LlmProvider {
   json(input: { system: string; user: string; tier: Tier }): Promise<unknown>;
 }
 
-// Free plan: ministral-14b allows 30 requests/minute. Overridable when the plan or model changes.
+// Pace of request starts for remote providers (Groq's free plan: 30 requests a minute).
 export const MIN_INTERVAL_MS = Number(process.env.LLM_MIN_INTERVAL_MS) || 2100;
-const MAX_RETRIES = 5;
-// The free plan currently rate-limits mistral-small/medium to zero; ministral-14b is the most capable model it serves.
-const DEFAULT_MODEL = "ministral-14b-2512";
-
-let queue: Promise<void> = Promise.resolve();
-let lastCallAt = 0;
-
-// Spaces request starts inside this process to respect the per-minute limit. Requests then run
-// side by side: one answer takes ~20 s, waiting for it before the next start would waste the quota.
-function throttled<T>(task: () => Promise<T>): Promise<T> {
-  const slot = queue.then(async () => {
-    const wait = lastCallAt + MIN_INTERVAL_MS - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastCallAt = Date.now();
-  });
-  queue = slot;
-  return slot.then(task);
-}
-
-class MistralProvider implements LlmProvider {
-  readonly name = "mistral";
-  constructor(private apiKey: string) {}
-
-  async json({ system, user, tier }: { system: string; user: string; tier: Tier }) {
-    const model = tier === "fast" ? process.env.LLM_MODEL_FAST || DEFAULT_MODEL : process.env.LLM_MODEL_STRONG || DEFAULT_MODEL;
-    for (let attempt = 0; ; attempt++) {
-      // A slow answer is retried like a rate limit: the model is busy, not broken.
-      const res = await throttled(() =>
-        fetch("https://api.mistral.ai/v1/chat/completions", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model,
-            temperature: 0.2,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: system },
-              { role: "user", content: user },
-            ],
-          }),
-          signal: AbortSignal.timeout(60_000),
-        }).catch((error: Error) => {
-          if (error.name === "TimeoutError" || error.name === "AbortError") return new Response(null, { status: 504 });
-          throw error;
-        }),
-      );
-      if (res.status === 429 || res.status >= 500) {
-        if (attempt >= MAX_RETRIES) throw new LlmUnavailableError(`Mistral HTTP ${res.status} after ${MAX_RETRIES} retries`);
-        const retryAfter = Number(res.headers.get("retry-after"));
-        await new Promise((r) => setTimeout(r, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * 2 ** attempt));
-        continue;
-      }
-      if (!res.ok) throw new LlmUnavailableError(`Mistral HTTP ${res.status}`);
-      const body = (await res.json()) as { choices: { message: { content: string } }[] };
-      return JSON.parse(body.choices[0].message.content);
-    }
-  }
-}
+const RETRIES = 3;
 
 // Raised when no model can answer: callers surface a clear message and retry, never an approximate result.
 export class LlmUnavailableError extends Error {
@@ -79,10 +30,166 @@ export class LlmUnavailableError extends Error {
   }
 }
 
+type Source = {
+  name: string;
+  url: string;
+  key: string | null;
+  models: string[];
+  // A local model answers one request at a time: requests wait for the previous answer.
+  serial: boolean;
+  timeoutMs: number;
+  // Extra request fields for a model (reasoning models think briefly: the answer is a short JSON).
+  extra?: (model: string) => Record<string, unknown>;
+};
+
+class OpenAiCompatible implements LlmProvider {
+  readonly name: string;
+  private queue: Promise<unknown> = Promise.resolve();
+  private lastStart = 0;
+  // Models out of quota for the day (or refused by the plan) are skipped until the process ends.
+  private exhausted = new Set<string>();
+  constructor(private s: Source) {
+    this.name = s.name;
+  }
+
+  // Remote: spaced starts, requests side by side. Local: one at a time.
+  private schedule<T>(task: () => Promise<T>): Promise<T> {
+    if (this.s.serial) {
+      const run = this.queue.then(task, task);
+      this.queue = run.catch(() => undefined);
+      return run;
+    }
+    const slot = this.queue.then(async () => {
+      const wait = this.lastStart + MIN_INTERVAL_MS - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      this.lastStart = Date.now();
+    });
+    this.queue = slot;
+    return slot.then(task);
+  }
+
+  async json({ system, user }: { system: string; user: string; tier: Tier }) {
+    for (const model of this.s.models) {
+      if (this.exhausted.has(model)) continue;
+      const answer = await this.ask(model, system, user);
+      if (answer !== undefined) return answer;
+    }
+    throw new LlmUnavailableError(`${this.s.name}: no model answered`);
+  }
+
+  // undefined: this model cannot answer now, try the next one.
+  private async ask(model: string, system: string, user: string): Promise<unknown> {
+    for (let attempt = 0; attempt <= RETRIES; attempt++) {
+      const res = await this.schedule(() =>
+        fetch(`${this.s.url}/chat/completions`, {
+          method: "POST",
+          headers: { ...(this.s.key ? { Authorization: `Bearer ${this.s.key}` } : {}), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            temperature: 0.1,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: system },
+              { role: "user", content: user },
+            ],
+            ...(this.s.extra?.(model) ?? {}),
+          }),
+          signal: AbortSignal.timeout(this.s.timeoutMs),
+        }).catch(() => null),
+      );
+      if (!res) return undefined; // unreachable or too slow: the next model
+      if (res.status === 429) {
+        // A short wait for the per-minute limit; a long one means the day's quota: the next model.
+        const after = Number(res.headers.get("retry-after"));
+        if (Number.isFinite(after) && after > 0 && after <= 30) {
+          await new Promise((r) => setTimeout(r, after * 1000));
+          continue;
+        }
+        this.exhausted.add(model);
+        return undefined;
+      }
+      if (res.status >= 500) {
+        await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
+        continue;
+      }
+      if (!res.ok) {
+        // 401, 402, 403, 404: this model is not available on this plan.
+        this.exhausted.add(model);
+        return undefined;
+      }
+      const body = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null;
+      const text = body?.choices?.[0]?.message?.content ?? "";
+      try {
+        return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+      } catch {
+        continue; // malformed JSON: asked again
+      }
+    }
+    return undefined;
+  }
+}
+
+class Chain implements LlmProvider {
+  readonly name: string;
+  constructor(private providers: LlmProvider[]) {
+    this.name = providers.map((p) => p.name).join(">");
+  }
+  async json(input: { system: string; user: string; tier: Tier }) {
+    for (const p of this.providers) {
+      try {
+        return await p.json(input);
+      } catch (error) {
+        if (!(error instanceof LlmUnavailableError)) throw error;
+      }
+    }
+    throw new LlmUnavailableError(`${this.name}: no provider answered`);
+  }
+}
+
+const list = (v: string | undefined, fallback: string[]) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : fallback);
+
+function source(name: string): LlmProvider | null {
+  if (name === "groq" && process.env.GROQ_API_KEY)
+    return new OpenAiCompatible({
+      name,
+      url: "https://api.groq.com/openai/v1",
+      key: process.env.GROQ_API_KEY,
+      models: list(process.env.GROQ_MODELS, ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"]),
+      serial: false,
+      timeoutMs: 60_000,
+      extra: (model) => (model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+    });
+  if (name === "ollama" && process.env.OLLAMA_URL)
+    return new OpenAiCompatible({
+      name,
+      url: `${process.env.OLLAMA_URL.replace(/\/$/, "")}/v1`,
+      key: null,
+      models: list(process.env.OLLAMA_MODEL, ["qwen2.5:7b-instruct"]),
+      serial: true,
+      // A machine without a graphics card reads a long posting slowly.
+      timeoutMs: 240_000,
+    });
+  if (name === "mistral" && process.env.MISTRAL_API_KEY)
+    return new OpenAiCompatible({
+      name,
+      url: "https://api.mistral.ai/v1",
+      key: process.env.MISTRAL_API_KEY,
+      models: list(process.env.LLM_MODEL_FAST, ["ministral-14b-2512"]),
+      serial: false,
+      timeoutMs: 60_000,
+    });
+  return null;
+}
+
+let cached: LlmProvider | null = null;
 export function getLlm(): LlmProvider {
-  const provider = (process.env.LLM_PROVIDER || "mistral").toLowerCase();
-  if (provider === "mistral" && process.env.MISTRAL_API_KEY) return new MistralProvider(process.env.MISTRAL_API_KEY);
-  throw new LlmUnavailableError(`provider "${provider}" is not configured`);
+  if (cached) return cached;
+  const providers = list(process.env.LLM_PROVIDERS, ["groq", "ollama", "mistral"])
+    .map(source)
+    .filter((p): p is LlmProvider => p !== null);
+  if (providers.length === 0) throw new LlmUnavailableError("no provider configured");
+  cached = providers.length === 1 ? providers[0] : new Chain(providers);
+  return cached;
 }
 
 export const LLM_UNAVAILABLE_MESSAGE = "Scout n'arrive pas à joindre l'IA pour le moment. Réessaie dans un instant.";

@@ -47,13 +47,13 @@ GitHub Actions (3 fois par jour) ──► collecte ──► tri ──► marc
 | `src/lib/scoring` | Portes, pertinence des intitulés, jugement LLM, garde-fous après le jugement |
 | `src/lib/market` | Comptage du marché, photos quotidiennes, conseils construits à partir des chiffres |
 | `src/lib/cv` | Grille ATS et lecture recruteur |
-| `src/lib/llm` | Fournisseur (Mistral), file d'attente au rythme du plan gratuit |
+| `src/lib/llm` | Sources d'IA gratuites essayées dans l'ordre (Groq, modèle ouvert local), file d'attente au rythme des quotas |
 | `src/lib/privacy` | Retrait des données personnelles avant tout appel au LLM |
 | `supabase/migrations` | Schéma, index et politiques row-level security |
 | `tests` | Tests unitaires, non-régression multi-métiers, comptage du marché |
 
 Choix notables :
-- **Gratuit à 100 %** : Vercel Hobby, Supabase Free, Mistral (plan gratuit), GitHub Actions (repo public), logo.dev, Gmail pour les emails.
+- **Gratuit à 100 %** : Vercel Hobby, Supabase Free, Groq (plan gratuit sans carte), un modèle ouvert lancé dans GitHub Actions, GitHub Actions (repo public), logo.dev, Gmail pour les emails.
 - **Tri en tranches de moins de 52 s**, pour tenir dans la limite Vercel Hobby ; après une collecte, le robot trie pour tout le monde.
 - **Logs de collecte agrégés par source**, sans aucune donnée d'utilisateur : le repo et ses logs CI sont publics.
 
@@ -79,9 +79,10 @@ npm run dev
 - Redirect URI : `https://<ref-projet>.supabase.co/auth/v1/callback`.
 - Colle l'ID et le secret dans Supabase, sous *Authentication → Providers → Google*.
 
-**Mistral**
-- Clé API du plan gratuit ; désactive « Anonymous improvement data » dans *Admin → Privacy*.
-- Le plan gratuit ne sert que les modèles `ministral` : Scout utilise `ministral-14b-2512`.
+**IA**
+- Groq : crée une clé gratuite (sans carte) sur console.groq.com, dans `GROQ_API_KEY`.
+- Modèle local (facultatif) : installe Ollama, lance `ollama pull qwen2.5:7b-instruct`, puis `OLLAMA_URL=http://127.0.0.1:11434`. Le passage planifié l'utilise en secours.
+- L'API gratuite de Mistral a pris fin en novembre 2026 ; `MISTRAL_API_KEY` reste possible avec une clé payante.
 
 **Autres variables** (voir `.env.local.example`)
 - `ADMIN_EMAIL` : l'adresse qui accède à la page Admin. `INVITED_EMAILS` et `OPEN_SIGNUP_LIMIT` (10 par défaut) règlent qui peut entrer.

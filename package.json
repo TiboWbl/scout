@@ -18,7 +18,8 @@
     "digest": "tsx scripts/digest.mts",
     "market": "tsx scripts/market.mts",
     "alert": "tsx scripts/alert.mts",
-    "demo:seed": "tsx scripts/demo-seed.mts"
+    "demo:seed": "tsx scripts/demo-seed.mts",
+    "facts": "tsx scripts/facts.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

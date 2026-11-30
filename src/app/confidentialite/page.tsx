@@ -28,7 +28,7 @@ export default function PrivacyPage() {
         <section>
           <h2>L&apos;intelligence artificielle</h2>
           <p className="mt-2">
-            Scout utilise Mistral AI, une entreprise française, pour comprendre ta recherche, lire ton CV et juger les offres. <strong>Ton nom et tes coordonnées ne sont jamais envoyés à l&apos;IA</strong> : ils sont retirés du texte du CV avant tout envoi. L&apos;utilisation des données pour l&apos;entraînement des modèles est désactivée. Les emails de Scout (le code de connexion, et l&apos;email des coups de cœur si tu l&apos;actives dans Paramètres) partent par Gmail (Google) vers l&apos;adresse de ton compte.
+            Scout utilise Groq, un service d&apos;IA basé aux États-Unis, pour comprendre ta recherche et lire ton CV. Les offres, elles, sont lues une fois pour tout le monde, sans rien sur toi, par Groq ou par un modèle ouvert qui tourne sur la machine de Scout. <strong>Ton nom et tes coordonnées ne sont jamais envoyés à l&apos;IA</strong> : ils sont retirés du texte du CV avant tout envoi. Les emails de Scout (le code de connexion, et l&apos;email des coups de cœur si tu l&apos;actives dans Paramètres) partent par Gmail (Google) vers l&apos;adresse de ton compte.
           </p>
         </section>
 
@@ -37,7 +37,8 @@ export default function PrivacyPage() {
           <ul>
             <li>Supabase : base de données et connexion, hébergées dans l&apos;Union européenne (Paris).</li>
             <li>Vercel : hébergement du site, fonctions exécutées à Paris.</li>
-            <li>Mistral AI : analyse des textes, sans nom ni coordonnées.</li>
+            <li>Groq (États-Unis) : analyse des textes, sans nom ni coordonnées.</li>
+            <li>GitHub : machine du passage planifié, où un modèle ouvert lit les offres ; rien ne la quitte.</li>
             <li>Google : connexion avec ton compte Google si tu la choisis, et envoi des emails par Gmail.</li>
             <li>logo.dev : logos des entreprises ; aucune donnée te concernant ne lui est transmise.</li>
           </ul>
