@@ -1,0 +1,64 @@
+// Measures the rule-based sort against the verdicts the model already gave, before any switch: for each
+// level the model gave, how many offers the rules put at the same level, and where the others go.
+// Usage: npm run compare. Aggregated counts only (no offer, no profile).
+import { config } from "dotenv";
+
+config({ path: ".env.local", quiet: true });
+
+const { createAdminClient } = await import("@/lib/supabase/admin");
+const { Criteria, CvSummary } = await import("@/lib/domain/criteria");
+const { prefilter } = await import("@/lib/scoring/prefilter");
+const { rulesRow } = await import("@/lib/scoring/engine");
+const { roleFamily, ruleContext } = await import("@/lib/scoring/rules");
+const { isEnglishPosting } = await import("@/lib/domain/languages");
+
+const db = createAdminClient();
+const facts = new Map<string, Record<string, unknown>>();
+for (let f = 0; ; f += 1000) {
+  const { data } = await db.from("offer_facts").select("offer_id, job, family, level, years, beginners, musts, sector").range(f, f + 999);
+  for (const r of data ?? []) facts.set(r.offer_id as string, r);
+  if (!data || data.length < 1000) break;
+}
+console.log(`Offres lues une fois : ${facts.size}`);
+const LEVELS = ["coeur", "solide", "tremplin", "ecartee"] as const;
+const matrix: Record<string, Record<string, number>> = Object.fromEntries(LEVELS.map((l) => [l, Object.fromEntries(LEVELS.map((m) => [m, 0]))]));
+const { data: profiles } = await db.from("profiles").select("id, criteria, criteria_version, cv_summary").not("onboarded_at", "is", null);
+for (const p of profiles ?? []) {
+  const criteria = Criteria.parse(p.criteria ?? {});
+  const cv = p.cv_summary ? (CvSummary.safeParse(p.cv_summary).data ?? null) : null;
+  const years = criteria.experienceYears ?? cv?.experienceYears ?? null;
+  const { data: favs } = await db.from("favorite_companies").select("company_id").eq("user_id", p.id);
+  const favorite = new Set((favs ?? []).map((f) => f.company_id as string));
+  const ctx = ruleContext(criteria, cv, years, roleFamily([...facts.values()] as never, criteria));
+  const ids = [...facts.keys()];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: rows } = await db
+      .from("offer_scores")
+      .select("level, offer:offers!inner(id, title, location_raw, places, remote, remote_scope, contract, experience_min_years, experience_level, company_id, has_description, description, company:companies(name))")
+      .eq("user_id", p.id)
+      .eq("criteria_version", p.criteria_version)
+      .eq("scored_by", "llm")
+      .in("offer_id", ids.slice(i, i + 200));
+    type Offer = Parameters<typeof prefilter>[0] & { id: string; title: string; contract: string; experience_min_years: number | null; experience_level: string | null; company_id: string; description: string | null; company: { name: string } | null };
+    for (const r of (rows ?? []) as unknown as { level: string; offer: Offer }[]) {
+      const o = r.offer;
+      const gate = prefilter({ ...o, companyName: o.company?.name ?? "" }, criteria, years);
+      if (!gate.pass) continue;
+      const row = rulesRow({ user_id: p.id, criteria_version: p.criteria_version }, o, facts.get(o.id) as never, { favorite: favorite.has(o.company_id), ctx, outOfZone: gate.outOfZone, gap: gate.experienceGap, inEnglish: criteria.englishWork === "un_peu" && isEnglishPosting(o.description ?? "") });
+      matrix[r.level][row.level as string]++;
+    }
+  }
+}
+let same = 0;
+let total = 0;
+console.log("Verdict de l'IA → verdict des règles (coeur / solide / tremplin / écartée)");
+for (const l of LEVELS) {
+  const n = LEVELS.reduce((a, m) => a + matrix[l][m], 0);
+  same += matrix[l][l];
+  total += n;
+  console.log(`${l.padEnd(9)} ${String(n).padStart(5)} → ${LEVELS.map((m) => String(matrix[l][m]).padStart(4)).join(" ")}`);
+}
+const kept = (m: Record<string, number>) => m.coeur + m.solide + m.tremplin;
+const agreeKeep = LEVELS.reduce((a, l) => a + (l === "ecartee" ? matrix[l].ecartee : kept(matrix[l])), 0);
+console.log(`Même niveau : ${total ? Math.round((100 * same) / total) : 0} % de ${total}`);
+console.log(`Même décision garder / écarter : ${total ? Math.round((100 * agreeKeep) / total) : 0} %`);

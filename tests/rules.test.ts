@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { Criteria, CvSummary } from "@/lib/domain/criteria";
+import { roleFamily, ruleContext, ruleJudgement, sectorCodes, type StoredFacts } from "@/lib/scoring/rules";
+
+// Fictional profiles and offers: the traps the model used to catch, caught now by rules on read facts.
+const pm = Criteria.parse({ targetRoles: ["Product Manager"], bridgeRoles: ["Product Owner"], sectorsPriority: ["Santé"], sectorsAvoid: ["Paris sportifs"], experienceYears: 1 });
+const cv = CvSummary.parse({ experienceYears: 1, roles: ["Product Owner en stage"], education: ["Diplôme d'ingénieur"], skills: ["SQL", "Discovery"] });
+const facts = (f: Partial<StoredFacts>): StoredFacts => ({ job: "Product Manager", family: "produit", level: "junior", years: null, beginners: false, musts: [], sector: "logiciel_saas", ...f });
+const offer = (title: string) => ({ title, experience_min_years: null, experience_level: null });
+const ctx = ruleContext(pm, cv, 1, "produit");
+
+describe("tri par règles", () => {
+  it("le métier visé, ouvert aux débutants, dans un secteur prioritaire : coup de cœur", () => {
+    const j = ruleJudgement(offer("Product Manager H/F"), facts({ sector: "sante" }), false, ctx);
+    expect(j.level).toBe("coeur");
+    expect(j.why).toMatch(/Ton métier.*débutants.*secteur/);
+  });
+  it("ouvert aux débutants, même hors des secteurs prioritaires : coup de cœur", () => {
+    expect(ruleJudgement(offer("Product Manager"), facts({}), false, ctx).level).toBe("coeur");
+  });
+  it("des missions de niveau confirmé, sans ouverture aux débutants : solide au mieux", () => {
+    expect(ruleJudgement(offer("Product Manager"), facts({ level: "confirme" }), false, ctx).level).toBe("solide");
+  });
+  it("un intitulé trompeur (missions de vente) est écarté", () => {
+    const j = ruleJudgement(offer("Product Manager Grands Comptes"), facts({ job: "Business Developer", family: "vente" }), false, ctx);
+    expect(j.level).toBe("ecartee");
+    expect(j.excluded_reason).toMatch(/Business Developer/);
+  });
+  it("une passerelle est un tremplin", () => {
+    expect(ruleJudgement(offer("Product Owner"), facts({ job: "Product Owner" }), false, ctx).level).toBe("tremplin");
+  });
+  it("un secteur évité écarte l'offre", () => {
+    expect(ruleJudgement(offer("Product Manager"), facts({ sector: "jeux_argent" }), false, ctx).level).toBe("ecartee");
+  });
+  it("un diplôme exigé que le CV ne montre pas : tremplin au mieux, et dit", () => {
+    const j = ruleJudgement(offer("Product Manager"), facts({ sector: "sante", musts: [{ quote: "Diplôme d'infirmier d'État exigé", kind: "diplome" }] }), false, ctx);
+    expect(j.level).toBe("tremplin");
+    expect(j.watch[0]).toMatch(/infirmier/);
+  });
+  it("un diplôme que le CV montre ne bloque rien", () => {
+    expect(ruleJudgement(offer("Product Manager"), facts({ sector: "sante", musts: [{ quote: "Diplôme d'ingénieur exigé", kind: "diplome" }] }), false, ctx).level).toBe("coeur");
+  });
+  it("monteur vélo n'est pas monteur vidéo", () => {
+    const video = Criteria.parse({ targetRoles: ["Monteur vidéo"], experienceYears: 2 });
+    const c = ruleContext(video, null, 2, "audiovisuel");
+    expect(ruleJudgement(offer("Monteur vélo"), facts({ job: "Mécanicien cycles", family: "production", level: null }), false, c).level).toBe("ecartee");
+    expect(ruleJudgement(offer("Monteur vidéo"), facts({ job: "Monteur vidéo", family: "audiovisuel", level: null }), false, c).level).not.toBe("ecartee");
+  });
+  it("les secteurs écrits par les gens sont lus comme la liste fixe", () => {
+    expect([...sectorCodes(["Sport-santé"])].sort()).toEqual(["sante", "sport"]);
+    expect([...sectorCodes(["Paris sportifs"])]).toContain("jeux_argent");
+    expect([...sectorCodes(["Agences de communication"])]).toContain("communication_evenementiel");
+  });
+  it("la famille du métier vient des offres elles-mêmes", () => {
+    const list = [facts({}), facts({}), facts({}), facts({ job: "Business Developer", family: "vente" })];
+    expect(roleFamily(list, pm)).toBe("produit");
+    expect(roleFamily(list.slice(0, 2), pm)).toBeNull();
+  });
+});

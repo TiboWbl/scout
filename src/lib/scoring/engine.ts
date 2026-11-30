@@ -19,6 +19,25 @@ export function forStarter(row: Record<string, unknown>, o: { years: number | nu
   }
   return row.level === "coeur" ? { ...row, level: "solide" } : row;
 }
+// One offer sorted by rules on its facts (lib/scoring/rules), then through the same guards as a model's
+// verdict: years gap, senior missions, English, starters. No model call.
+export function rulesRow(
+  base: { user_id: string; criteria_version: number },
+  offer: { id: string; title: string; contract: string; experience_min_years: number | null; experience_level: string | null; company_id: string | null },
+  facts: StoredFacts,
+  o: { favorite: boolean; ctx: RuleContext; outOfZone: boolean; gap: number; inEnglish: boolean },
+): Record<string, unknown> {
+  const judged = ruleJudgement(offer, facts, o.favorite, o.ctx);
+  const years = o.ctx.experienceYears;
+  const row = forStarter(withEnglish(scoreRow(base, offer.id, o.outOfZone, o.gap, judged, years, offer.experience_min_years, null, offer.contract, o.ctx.criteria.contracts, offer.company_id), o.inEnglish), {
+    years,
+    stated: offer.experience_min_years ?? judged.experience_years,
+    juniorSignal: juniorSignal(offer.title, offer.experience_level),
+    seniority: judged.seniority,
+  });
+  return { ...row, scored_by: "rules" };
+}
+
 // The level the card shows ("Niveau confirmé (estimé)") is the offer's estimate, kept from its first
 // reading: the sort uses the same one, so a card never says "confirmé" on a crush a later reading
 // thought junior.
@@ -44,6 +63,7 @@ export const EXCERPT_REASON = "Annonce incomplète : Scout n'a pu en lire qu'un 
 import { MIN_INTERVAL_MS } from "@/lib/llm";
 import { isEnglishPosting, missingLanguage, requiresNativeEnglish, speaksNativeEnglish } from "@/lib/domain/languages";
 import { inventedRoleWords, isTraining, titleRelevance } from "./relevance";
+import { roleFamily, ruleContext, ruleJudgement, type RuleContext, type StoredFacts } from "./rules";
 import { judgeBatch, type Feedback, type JudgeInput, type Judgement } from "./judge";
 
 // Six offers per request: shorter answers, finished in time, none skipped by the model.
@@ -252,9 +272,24 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
   const feedback = await loadFeedback(db, userId);
   const descriptions = new Map<string, string>();
   const maxBatches = budgetMs > 60_000 ? Math.floor((budgetMs - BATCH_DURATION_MS) / MIN_INTERVAL_MS) : MAX_BATCHES_PER_CALL;
-  const toLoad = candidates.slice(0, maxBatches * BATCH_SIZE).map((c) => c.offer.id);
-  // Read the full posting behind search-engine excerpts first: judging 500 characters misleads.
-  if (service) await completeOffers(service, toLoad);
+  // Sort by rules (SORT_MODE=rules): each offer was read once for everyone (lib/scoring/facts); the person's
+  // sort is rules on those facts, with no model call. An offer not read yet waits for the next reading.
+  const rulesMode = process.env.SORT_MODE === "rules";
+  const factsById = new Map<string, StoredFacts>();
+  let unread = 0;
+  if (rulesMode) {
+    const ids = candidates.map((c) => c.offer.id);
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data } = await db.from("offer_facts").select("offer_id, job, family, level, years, beginners, musts, sector").in("offer_id", ids.slice(i, i + 300));
+      for (const r of data ?? []) factsById.set(r.offer_id as string, r as unknown as StoredFacts);
+    }
+    for (let i = candidates.length - 1; i >= 0; i--) if (!factsById.has(candidates[i].offer.id)) candidates.splice(i, 1);
+    unread = ids.length - candidates.length;
+  }
+  const toLoad = (rulesMode ? candidates : candidates.slice(0, maxBatches * BATCH_SIZE)).map((c) => c.offer.id);
+  // Read the full posting behind search-engine excerpts first: judging 500 characters misleads. (In rules
+  // mode, the reading of facts did it already.)
+  if (service && !rulesMode) await completeOffers(service, toLoad);
   const fresh = new Map<string, { description: string | null; experience_min_years: number | null; experience_level: LightOffer["experience_level"]; contract: string; archived_at: string | null; sources: string[]; seniority_estimate: string | null }>();
   for (let i = 0; i < toLoad.length; i += 100) {
     const { data } = await db.from("offers").select("id, description, experience_min_years, experience_level, contract, archived_at, sources, seniority_estimate").in("id", toLoad.slice(i, i + 100));
@@ -319,6 +354,16 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
   if (regated.length > 0) {
     const { error: e } = await db.from("offer_scores").upsert(regated);
     if (e) throw e;
+  }
+
+  if (rulesMode) {
+    const ctx = ruleContext(criteria, cv, experienceYears, roleFamily([...factsById.values()], criteria));
+    const rows = candidates.map((c) => rulesRow(base, c.offer, factsById.get(c.offer.id)!, { favorite: favoriteIds.has(c.offer.company_id), ctx, outOfZone: c.outOfZone, gap: c.gap, inEnglish: inEnglish.has(c.offer.id) }));
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error: e } = await db.from("offer_scores").upsert(rows.slice(i, i + 500));
+      if (e) throw e;
+    }
+    return { scoredNow: quickRows + regated.length + rows.length, remaining: unread, total };
   }
 
   // Batches start every ~2 s (rate limit) and run side by side; none starts too late to finish

@@ -10,7 +10,7 @@ import { checkedSkills, focusedExcerpt, isCompanyWide, type Skill } from "./judg
 // what cannot be checked is dropped, never guessed.
 
 export const FAMILIES = ["produit", "data", "design", "developpement", "marketing", "communication", "vente", "service_client", "operations", "projet", "rh", "finance", "juridique", "ingenierie", "production", "sante", "education", "audiovisuel", "autre"] as const;
-export const SECTORS = ["sante", "education", "mobilite", "energie_environnement", "finance_assurance", "immobilier", "commerce_ecommerce", "luxe_mode_beaute", "alimentation", "tourisme_hotellerie", "sport", "media_culture_jeux", "logiciel_saas", "industrie", "btp", "conseil", "rh_emploi", "public_associatif", "telecom", "aeronautique_defense", "logistique", "agriculture", "juridique", "autre"] as const;
+export const SECTORS = ["sante", "education", "mobilite", "energie_environnement", "finance_assurance", "immobilier", "commerce_ecommerce", "luxe_mode_beaute", "alimentation", "tourisme_hotellerie", "sport", "jeux_argent", "media_culture_jeux_video", "communication_evenementiel", "logiciel_saas", "industrie", "btp", "conseil", "rh_emploi", "public_associatif", "telecom", "aeronautique_defense", "logistique", "agriculture", "juridique", "autre"] as const;
 export type Family = (typeof FAMILIES)[number];
 export type Sector = (typeof SECTORS)[number];
 
