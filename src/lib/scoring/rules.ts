@@ -87,10 +87,12 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
   const job = f.job ?? "";
   // A role written with a precision ("Business Analyst - Produits Tech") names that role only when the
   // posting says the precision too: a Business Analyst in a bank's back office is not one "Produits Tech".
-  const text = fold(`${offer.title} ${job} ${offer.description ?? ""}`);
+  // Whole words, singular or plural: "produ" must not find "production", nor "tech" "technique".
+  const stem = (w: string) => w.replace(/s$/, "");
+  const said = new Set(fold(`${offer.title} ${job} ${offer.description ?? ""}`).split(/[^a-z0-9]+/).map(stem));
   const precise = (p: string) => {
-    const extra = fold(p.slice(core(p).length)).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !QUALIFIER_STOP.has(w));
-    return extra.every((w) => text.includes(w.slice(0, 5)));
+    const extra = fold(p.slice(core(p).length)).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !QUALIFIER_STOP.has(w));
+    return extra.every((w) => said.has(stem(w)));
   };
   const one = (p: string, t: string, d: string) => namesRole(t, d, { ...criteria, targetRoles: [p], titleVariants: [] }) && precise(p);
   const roles = [...criteria.targetRoles, ...criteria.titleVariants];
