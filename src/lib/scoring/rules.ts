@@ -76,17 +76,23 @@ export function ruleContext(criteria: Criteria, cv: CvSummary | null, experience
   return { criteria, cv, experienceYears, family, priority: sectorCodes(criteria.sectorsPriority), accepted: sectorCodes(criteria.sectorsOk), avoided: sectorCodes(criteria.sectorsAvoid) };
 }
 
-export function ruleJudgement(offer: { title: string; experience_min_years: number | null; experience_level: string | null }, f: StoredFacts, favorite: boolean, ctx: RuleContext): Judgement {
+// `description`: the posting's text, which may say the rest of a title named in part ("Monteur & créateur
+// de contenus" in a posting about video editing).
+export function ruleJudgement(offer: { title: string; experience_min_years: number | null; experience_level: string | null; description?: string | null }, f: StoredFacts, favorite: boolean, ctx: RuleContext): Judgement {
   const { criteria, experienceYears: years } = ctx;
   const bridges = { ...criteria, targetRoles: criteria.bridgeRoles, titleVariants: [] };
   const job = f.job ?? "";
-  const titleNames = namesRole(offer.title, "", criteria);
+  const titleNames = namesRole(offer.title, offer.description ?? "", criteria);
   const jobNames = Boolean(job) && namesRole(job, "", criteria);
-  const bridge = namesRole(offer.title, "", bridges) || (Boolean(job) && namesRole(job, "", bridges));
+  const bridge = namesRole(offer.title, offer.description ?? "", bridges) || (Boolean(job) && namesRole(job, "", bridges));
   // The title says the role, the missions describe another job: a trap ("Product Manager" doing sales).
   const otherFamily = Boolean(ctx.family && f.family && f.family !== "autre" && f.family !== ctx.family);
-  let match: "metier_vise" | "passerelle" | "autre" = jobNames || (titleNames && !otherFamily) ? "metier_vise" : bridge ? "passerelle" : "autre";
-  const trap = titleNames && !jobNames && otherFamily && job ? `L'intitulé ressemble à ton métier, mais les missions sont celles d'un autre métier : ${job}.` : null;
+  // The model often only shortens the title ("Producer (Video Production)" read "Producer"): its words all
+  // in the title is the same job, never a trap.
+  const words = (t: string) => fold(t).split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
+  const shortened = Boolean(job) && words(job).every((w) => words(offer.title).includes(w));
+  let match: "metier_vise" | "passerelle" | "autre" = jobNames || (titleNames && (!otherFamily || shortened)) ? "metier_vise" : bridge ? "passerelle" : "autre";
+  const trap = titleNames && !jobNames && !shortened && otherFamily && job ? `L'intitulé ressemble à ton métier, mais les missions sont celles d'un autre métier : ${job}.` : null;
 
   const code = f.sector ?? "autre";
   const sector = ctx.avoided.has(code) ? "a_eviter" : ctx.priority.has(code) ? "prioritaire" : ctx.accepted.has(code) ? "accepte" : ctx.priority.size + ctx.accepted.size === 0 ? "accepte" : "autre";
@@ -128,7 +134,9 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
     contract_found: null,
     company_product: null,
     skills: null,
-    seniority: f.level,
+    // A small model reads "senior" too readily: without a senior title or years asked to back it, the
+    // missions count as confirmed (never set aside on that estimate alone).
+    seniority: f.level === "senior" && asked === null && !/\b(senior|sr|lead|head|principal|staff|director|directeur|directrice|chief|vp|manager of)\b/i.test(offer.title) ? "confirme" : f.level,
     score_interet: Math.min(100, (match === "metier_vise" ? 75 : 50) + (sector === "prioritaire" ? 15 : 0) + (favorite ? 10 : 0)),
     score_chances: chances,
     score_tremplin: match === "passerelle" ? 70 : 50,

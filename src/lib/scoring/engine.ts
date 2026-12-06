@@ -23,7 +23,7 @@ export function forStarter(row: Record<string, unknown>, o: { years: number | nu
 // verdict: years gap, senior missions, English, starters. No model call.
 export function rulesRow(
   base: { user_id: string; criteria_version: number },
-  offer: { id: string; title: string; contract: string; experience_min_years: number | null; experience_level: string | null; company_id: string | null },
+  offer: { id: string; title: string; contract: string; experience_min_years: number | null; experience_level: string | null; company_id: string | null; description?: string | null },
   facts: StoredFacts,
   o: { favorite: boolean; ctx: RuleContext; outOfZone: boolean; gap: number; inEnglish: boolean },
 ): Record<string, unknown> {
@@ -61,6 +61,7 @@ const TITLE_RULES_AT = "2026-11-04T17:49:00Z";
 export const INVENTED_REASON = "L'intitulé ressemble à ton métier, mais l'offre décrit un autre métier.";
 export const EXCERPT_REASON = "Annonce incomplète : Scout n'a pu en lire qu'un extrait, il ne juge pas une offre sans l'avoir lue en entier.";
 import { MIN_INTERVAL_MS } from "@/lib/llm";
+import { detectContract } from "@/lib/domain/signals";
 import { isEnglishPosting, missingLanguage, requiresNativeEnglish, speaksNativeEnglish } from "@/lib/domain/languages";
 import { inventedRoleWords, isTraining, titleRelevance } from "./relevance";
 import { roleFamily, ruleContext, ruleJudgement, type RuleContext, type StoredFacts } from "./rules";
@@ -232,9 +233,12 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
         scored_by: "prefilter",
       });
   }
+  // The sort is rules on facts read once per offer (SORT_MODE=llm brings back the per-person model reading).
+  const rulesMode = process.env.SORT_MODE !== "llm";
   // Judgements made under the same key (an earlier version differing only by zone or openness) are reused.
   const reused: Record<string, unknown>[] = [];
-  for (let i = 0; i < candidates.length; i += 200) {
+  // (Rules are instant: never a copy of an earlier model verdict.)
+  for (let i = 0; !rulesMode && i < candidates.length; i += 200) {
     const chunk = candidates.slice(i, i + 200);
     const { data: previous } = await db
       .from("offer_scores")
@@ -272,20 +276,6 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
   const feedback = await loadFeedback(db, userId);
   const descriptions = new Map<string, string>();
   const maxBatches = budgetMs > 60_000 ? Math.floor((budgetMs - BATCH_DURATION_MS) / MIN_INTERVAL_MS) : MAX_BATCHES_PER_CALL;
-  // Sort by rules (SORT_MODE=rules): each offer was read once for everyone (lib/scoring/facts); the person's
-  // sort is rules on those facts, with no model call. An offer not read yet waits for the next reading.
-  const rulesMode = process.env.SORT_MODE === "rules";
-  const factsById = new Map<string, StoredFacts>();
-  let unread = 0;
-  if (rulesMode) {
-    const ids = candidates.map((c) => c.offer.id);
-    for (let i = 0; i < ids.length; i += 300) {
-      const { data } = await db.from("offer_facts").select("offer_id, job, family, level, years, beginners, musts, sector").in("offer_id", ids.slice(i, i + 300));
-      for (const r of data ?? []) factsById.set(r.offer_id as string, r as unknown as StoredFacts);
-    }
-    for (let i = candidates.length - 1; i >= 0; i--) if (!factsById.has(candidates[i].offer.id)) candidates.splice(i, 1);
-    unread = ids.length - candidates.length;
-  }
   const toLoad = (rulesMode ? candidates : candidates.slice(0, maxBatches * BATCH_SIZE)).map((c) => c.offer.id);
   // Read the full posting behind search-engine excerpts first: judging 500 characters misleads. (In rules
   // mode, the reading of facts did it already.)
@@ -320,6 +310,15 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
       regated.push({ ...base, offer_id: c.offer.id, level: "ecartee", excluded_reason: EXCERPT_REASON, scored_by: "prefilter" });
       candidates.splice(i, 1);
       continue;
+    }
+    // The contract the source did not give, read in the posting ("Mission freelance de 6 mois").
+    if (c.offer.contract === "unknown" && criteria.contracts.length > 0) {
+      const found = detectContract(c.offer.title, null, f.description ?? "");
+      if (found !== "unknown" && !criteria.contracts.includes(found)) {
+        regated.push({ ...base, offer_id: c.offer.id, level: "ecartee", excluded_reason: `${CONTRACT_LABELS[found as keyof typeof CONTRACT_LABELS] ?? found}, un type de contrat que tu n'as pas retenu.`, scored_by: "prefilter" });
+        candidates.splice(i, 1);
+        continue;
+      }
     }
     // A training course or school programme is not a job offer.
     if (isTraining(c.offer.title)) {
@@ -357,12 +356,24 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
   }
 
   if (rulesMode) {
+    // Each offer was read once for everyone (lib/scoring/facts): the person's sort is rules on those facts.
+    // An offer not read yet (posted within the hour) waits for the next reading.
+    const factsById = new Map<string, StoredFacts>();
+    const ids = candidates.map((c) => c.offer.id);
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data } = await db.from("offer_facts").select("offer_id, job, family, level, years, beginners, musts, sector").in("offer_id", ids.slice(i, i + 300));
+      for (const r of data ?? []) factsById.set(r.offer_id as string, r as unknown as StoredFacts);
+    }
+    const unread = candidates.filter((c) => !factsById.has(c.offer.id)).length;
+    for (let i = candidates.length - 1; i >= 0; i--) if (!factsById.has(candidates[i].offer.id)) candidates.splice(i, 1);
     const ctx = ruleContext(criteria, cv, experienceYears, roleFamily([...factsById.values()], criteria));
-    const rows = candidates.map((c) => rulesRow(base, c.offer, factsById.get(c.offer.id)!, { favorite: favoriteIds.has(c.offer.company_id), ctx, outOfZone: c.outOfZone, gap: c.gap, inEnglish: inEnglish.has(c.offer.id) }));
+    const rows = candidates.map((c) => rulesRow(base, { ...c.offer, description: descriptions.get(c.offer.id) ?? null }, factsById.get(c.offer.id)!, { favorite: favoriteIds.has(c.offer.company_id), ctx, outOfZone: c.outOfZone, gap: c.gap, inEnglish: inEnglish.has(c.offer.id) }));
     for (let i = 0; i < rows.length; i += 500) {
       const { error: e } = await db.from("offer_scores").upsert(rows.slice(i, i + 500));
       if (e) throw e;
     }
+    // All that can be sorted is: older versions go, so no earlier selection lingers on screen.
+    await db.from("offer_scores").delete().eq("user_id", userId).lt("criteria_version", version);
     return { scoredNow: quickRows + regated.length + rows.length, remaining: unread, total };
   }
 

@@ -95,6 +95,10 @@ jobs:
         run: npm run digest
       - name: Démo publique (profil fictif, suivi rafraîchi)
         if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        # Never the local model here: writing long texts on this machine takes far too long.
+        env:
+          LLM_PROVIDERS: groq
         run: npm run demo:seed
       - name: Alerte si un passage a échoué
         # One email per outage, not one per pass (see scripts/alert.mts).

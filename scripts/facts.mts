@@ -52,7 +52,9 @@ for (let f = 0; ; f += 1000) {
 const wanted = rows.filter(
   (o) =>
     mine(o.id) &&
-    ((o.company_id && favorite.has(o.company_id)) || searches.some(({ c, years }) => titleRelevance(o.title, c) >= 3 && prefilter({ ...o, companyName: o.company?.name ?? "" } as never, c, years).pass)),
+    ((o.company_id && favorite.has(o.company_id)) ||
+      // A V.I.E. is sorted whatever its title for whoever seeks one.
+      (o.contract === "vie" && searches.some(({ c }) => c.contracts.includes("vie"))) || searches.some(({ c, years }) => titleRelevance(o.title, c) >= 3 && prefilter({ ...o, companyName: o.company?.name ?? "" } as never, c, years).pass)),
 );
 
 const llm = (() => {
@@ -77,6 +79,8 @@ if (llm) {
       try {
         const facts = await readOffer(llm, { title: o.title, company: o.company?.name ?? "", description: full.description });
         if (!facts) {
+          // Read, but nothing usable: recorded as such, so the sort goes on with its title alone.
+          await db.from("offer_facts").upsert({ offer_id: o.id, model: llm.name, read_at: new Date().toISOString() });
           unreadable++;
           continue;
         }

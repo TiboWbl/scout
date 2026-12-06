@@ -21,14 +21,22 @@ for (let f = 0; ; f += 1000) {
 }
 console.log(`Offres lues une fois : ${facts.size}`);
 const LEVELS = ["coeur", "solide", "tremplin", "ecartee"] as const;
+let shown = 0;
+const profileMatrices: Record<string, Record<string, number>>[] = [];
 const matrix: Record<string, Record<string, number>> = Object.fromEntries(LEVELS.map((l) => [l, Object.fromEntries(LEVELS.map((m) => [m, 0]))]));
 const { data: profiles } = await db.from("profiles").select("id, criteria, criteria_version, cv_summary").not("onboarded_at", "is", null);
+let index = 0;
 for (const p of profiles ?? []) {
+  const before = JSON.stringify(matrix);
+  index++;
   const criteria = Criteria.parse(p.criteria ?? {});
   const cv = p.cv_summary ? (CvSummary.safeParse(p.cv_summary).data ?? null) : null;
   const years = criteria.experienceYears ?? cv?.experienceYears ?? null;
   const { data: favs } = await db.from("favorite_companies").select("company_id").eq("user_id", p.id);
   const favorite = new Set((favs ?? []).map((f) => f.company_id as string));
+  const mine: Record<string, Record<string, number>> = Object.fromEntries(LEVELS.map((l) => [l, Object.fromEntries(LEVELS.map((m) => [m, 0]))]));
+  profileMatrices.push(mine);
+  void before;
   const ctx = ruleContext(criteria, cv, years, roleFamily([...facts.values()] as never, criteria));
   const ids = [...facts.keys()];
   for (let i = 0; i < ids.length; i += 200) {
@@ -46,6 +54,13 @@ for (const p of profiles ?? []) {
       if (!gate.pass) continue;
       const row = rulesRow({ user_id: p.id, criteria_version: p.criteria_version }, o, facts.get(o.id) as never, { favorite: favorite.has(o.company_id), ctx, outOfZone: gate.outOfZone, gap: gate.experienceGap, inEnglish: criteria.englishWork === "un_peu" && isEnglishPosting(o.description ?? "") });
       matrix[r.level][row.level as string]++;
+      mine[r.level][row.level as string]++;
+      const pair = `${r.level}>${row.level}`;
+      if (process.env.SHOW && (process.env.SHOW === "diff" ? r.level !== row.level && (["coeur", "solide"].includes(r.level) || ["coeur", "solide"].includes(row.level as string)) : pair === process.env.SHOW) && (!process.env.PROFILE || Number(process.env.PROFILE) === index) && shown++ < 30) {
+        const f = facts.get(o.id) as Record<string, unknown>;
+        const { data: ai } = await db.from("offer_scores").select("excluded_reason, why").eq("user_id", p.id).eq("criteria_version", p.criteria_version).eq("offer_id", o.id).single();
+        console.log(`- [${pair}] ${String(o.title).slice(0, 50)} | job:${f.job} fam:${f.family} niv:${f.level} sect:${f.sector} | règles: ${row.excluded_reason ?? row.why ?? ""} | IA: ${(ai?.excluded_reason ?? ai?.why ?? "").slice(0, 110)}`);
+      }
     }
   }
 }
@@ -60,5 +75,12 @@ for (const l of LEVELS) {
 }
 const kept = (m: Record<string, number>) => m.coeur + m.solide + m.tremplin;
 const agreeKeep = LEVELS.reduce((a, l) => a + (l === "ecartee" ? matrix[l].ecartee : kept(matrix[l])), 0);
+profileMatrices.forEach((m, i) => {
+  const n = LEVELS.reduce((a, l) => a + LEVELS.reduce((b, k) => b + m[l][k], 0), 0);
+  const eq = LEVELS.reduce((a, l) => a + m[l][l], 0);
+  const keep = LEVELS.reduce((a, l) => a + (l === "ecartee" ? m[l].ecartee : m[l].coeur + m[l].solide + m[l].tremplin), 0);
+  const kept = (lv: string) => m[lv].coeur + m[lv].solide;
+  console.log(`Profil ${i + 1} : ${n} offres, même niveau ${n ? Math.round((100 * eq) / n) : 0} %, garder/écarter ${n ? Math.round((100 * keep) / n) : 0} %, coups de cœur et solides de l'IA gardés en coeur/solide par les règles : ${kept("coeur") + kept("solide")}/${LEVELS.slice(0, 2).reduce((a, l) => a + LEVELS.reduce((b, k) => b + m[l][k], 0), 0)}`);
+});
 console.log(`Même niveau : ${total ? Math.round((100 * same) / total) : 0} % de ${total}`);
 console.log(`Même décision garder / écarter : ${total ? Math.round((100 * agreeKeep) / total) : 0} %`);

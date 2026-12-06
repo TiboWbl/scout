@@ -73,7 +73,13 @@ export function relevance(title: string, description: string, criteria: Criteria
 // The job a criteria title names, without what qualifies it: "Customer Success Manager - Produits SaaS",
 // "Product Owner orienté discovery" and "Business Analyst (tech)" name a Customer Success Manager, a Product
 // Owner and a Business Analyst. The qualifier still reaches the judge, which reads the whole phrase.
-export const core = (phrase: string) => phrase.split(/\s[-–—|:/]\s|,|\s+(?:orient[ée]e?s?|avec|en|pour|vers|dans|with|towards|chez|sur)\s/i)[0].replace(/\s*\(.*$/, "").trim();
+// A single word left is too broad to name a job: "Consultant en transformation digitale" is not every
+// consultant. The qualifier then stays (without its brackets).
+export const core = (phrase: string) => {
+  const head = phrase.split(/\s[-–—|:/]\s|,|\s+(?:orient[ée]e?s?|avec|en|pour|vers|dans|with|towards|chez|sur)\s/i)[0].replace(/\s*\(.*$/, "").trim();
+  // An abbreviation ("QA", "PO") names a job on its own.
+  return head.split(/\s+/).length === 1 && !/^[A-Z]{2,4}$/.test(head) && head !== phrase.trim() ? phrase.replace(/\s*\(.*?\)/g, "").trim() : head;
+};
 
 export function titleRelevance(title: string, criteria: Criteria): number {
   const titleTokens = new Set(tokens(title));

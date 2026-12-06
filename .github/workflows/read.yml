@@ -1,6 +1,6 @@
 # Reads each offer once, for everyone, with an open model run on the machine itself (no account, no key,
 # nothing leaves it): every hour on one machine, so a new offer is read within the hour; started by
-# hand, on 8 machines side by side, to catch up a backlog. Logs aggregated counts only (public repo).
+# hand, on 16 machines side by side, to catch up a backlog. Logs aggregated counts only (public repo).
 name: Lecture des offres
 
 on:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[0,1,2,3,4,5,6,7]' || '[0]') }}
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' || '[0]') }}
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -35,7 +35,7 @@ jobs:
       # Room for the instructions and the posting (Ollama reads 2,048 tokens by default and cuts the rest).
       OLLAMA_CONTEXT_LENGTH: 8192
       OLLAMA_MODELS: /home/runner/.ollama/models
-      SHARDS: ${{ github.event_name == 'workflow_dispatch' && 8 || 1 }}
+      SHARDS: ${{ github.event_name == 'workflow_dispatch' && 16 || 1 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
