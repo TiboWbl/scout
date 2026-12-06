@@ -57,3 +57,14 @@ describe("tri par règles", () => {
     expect(roleFamily(list.slice(0, 2), pm)).toBeNull();
   });
 });
+
+describe("un métier écrit avec une précision", () => {
+  it("« Business Analyst - Produits Tech » ne nomme pas un Business Analyst de back-office bancaire", () => {
+    const ba = Criteria.parse({ targetRoles: ["Product Manager"], titleVariants: ["Business Analyst - Produits Tech"], experienceYears: 1 });
+    const c = ruleContext(ba, null, 1, null);
+    const bank = { title: "Business Analyst ALM Treasury", experience_min_years: null, experience_level: null, description: "Au sein du back office d'une banque d'investissement, vous rédigez les expressions de besoins sur les dérivés." };
+    const tech = { title: "Business Analyst (H/F)", experience_min_years: null, experience_level: null, description: "Dans le cadre du développement de produits Data, vous collaborez avec les équipes Tech et Produit." };
+    expect(ruleJudgement(bank, facts({ job: "Business Analyst", family: "finance" }), false, c).level).toBe("ecartee");
+    expect(ruleJudgement(tech, facts({ job: "Business Analyst", family: "data" }), false, c).level).not.toBe("ecartee");
+  });
+});

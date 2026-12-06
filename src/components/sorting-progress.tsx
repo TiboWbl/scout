@@ -50,7 +50,7 @@ export function SortingProvider({ pending, enabled, version, children }: { pendi
           // The model is unreachable: never a rough guess, and no endless spinner either. The sort stops
           // here; the scheduled pass (or the next visit) takes it up again.
           if (body?.retry) {
-            if (shown) setProgress({ remaining, toRead, paused: true, note: "Le tri par l'IA est en pause pour l'instant. Tes offres déjà triées restent là, et Scout reprendra de lui-même." });
+            if (shown) setProgress({ remaining, toRead, paused: true, note: "Les offres les plus récentes sont lues dans l'heure. Tes offres déjà triées restent là, et la suite arrive d'elle-même." });
             if (onOffres.current) router.refresh();
             return;
           }

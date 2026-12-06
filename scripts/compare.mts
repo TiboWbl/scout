@@ -22,6 +22,7 @@ for (let f = 0; ; f += 1000) {
 console.log(`Offres lues une fois : ${facts.size}`);
 const LEVELS = ["coeur", "solide", "tremplin", "ecartee"] as const;
 let shown = 0;
+let sampled = 0;
 const profileMatrices: Record<string, Record<string, number>>[] = [];
 const matrix: Record<string, Record<string, number>> = Object.fromEntries(LEVELS.map((l) => [l, Object.fromEntries(LEVELS.map((m) => [m, 0]))]));
 const { data: profiles } = await db.from("profiles").select("id, criteria, criteria_version, cv_summary").not("onboarded_at", "is", null);
@@ -56,6 +57,13 @@ for (const p of profiles ?? []) {
       matrix[r.level][row.level as string]++;
       mine[r.level][row.level as string]++;
       const pair = `${r.level}>${row.level}`;
+      // A random sample of disagreements, to read by hand (SAMPLE=40).
+      if (process.env.SAMPLE && r.level !== row.level && Math.random() < 0.25 && sampled < Number(process.env.SAMPLE)) {
+        sampled++;
+        const f = facts.get(o.id) as Record<string, unknown>;
+        const { data: ai } = await db.from("offer_scores").select("excluded_reason, why").eq("user_id", p.id).eq("criteria_version", p.criteria_version).eq("offer_id", o.id).maybeSingle();
+        console.log(`\n#${sampled} [IA ${r.level} / règles ${row.level}] profil ${index} (${criteria.targetRoles.slice(0, 2).join(", ")} ; passerelles ${criteria.bridgeRoles.slice(0, 3).join(", ")}) ${years ?? "?"} an(s)\n  ${o.title} — ${o.company?.name} | contrat ${o.contract} | ans ${o.experience_min_years ?? "-"}\n  faits: ${f.job} / ${f.family} / ${f.level} / débutants ${f.beginners} / ${f.sector}\n  IA: ${(ai?.excluded_reason ?? ai?.why ?? "").slice(0, 160)}\n  règles: ${row.excluded_reason ?? row.why}\n  texte: ${(o.description ?? "").replace(/\s+/g, " ").slice(0, 420)}`);
+      }
       if (process.env.SHOW && (process.env.SHOW === "diff" ? r.level !== row.level && (["coeur", "solide"].includes(r.level) || ["coeur", "solide"].includes(row.level as string)) : pair === process.env.SHOW) && (!process.env.PROFILE || Number(process.env.PROFILE) === index) && shown++ < 30) {
         const f = facts.get(o.id) as Record<string, unknown>;
         const { data: ai } = await db.from("offer_scores").select("excluded_reason, why").eq("user_id", p.id).eq("criteria_version", p.criteria_version).eq("offer_id", o.id).single();

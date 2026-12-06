@@ -7,7 +7,7 @@ function norm(s: string) {
 // Order matters: an internship mentioning "CDI possible à l'issue" is still an internship.
 const CONTRACT_PATTERNS: [RegExp, Contract][] = [
   [/\b(stage|stagiaire|internship|intern)\b/, "stage"],
-  [/\b(alternance|alternant|apprenti|apprentissage|apprenticeship|work[- ]study|contrat pro)\b/, "alternance"],
+  [/\b(alternance|alternant|apprenti|apprentice|apprentissage|apprenticeship|work[- ]study|contrat pro)\b/, "alternance"],
   [/\b(freelance|independant|contractor|portage)\b/, "freelance"],
   [/\b(cdd|fixed[- ]term|temporary contract|contrat a duree determinee|interim)\b/, "cdd"],
   [/\b(cdi|permanent|contrat a duree indeterminee|full[- ]time)\b/, "cdi"],

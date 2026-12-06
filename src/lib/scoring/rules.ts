@@ -1,7 +1,10 @@
 import type { Criteria, CvSummary } from "@/lib/domain/criteria";
 import type { Family, Sector } from "./facts";
 import { deriveLevel, type Judgement } from "./judge";
-import { namesRole } from "./relevance";
+import { core, namesRole } from "./relevance";
+
+// Words of a role's precision that carry no meaning of their own ("orienté", "avec", "pour").
+const QUALIFIER_STOP = new Set(["orient", "oriente", "orientee", "avec", "pour", "vers", "dans", "chez", "with", "towards", "plus", "type"]);
 
 // Each person's sort, by fixed rules on the facts read once per offer (lib/scoring/facts): no model call
 // per person. The verdict has the shape of the model's (Judgement), so the same guards apply after it
@@ -82,8 +85,17 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
   const { criteria, experienceYears: years } = ctx;
   const bridges = { ...criteria, targetRoles: criteria.bridgeRoles, titleVariants: [] };
   const job = f.job ?? "";
-  const titleNames = namesRole(offer.title, offer.description ?? "", criteria);
-  const jobNames = Boolean(job) && namesRole(job, "", criteria);
+  // A role written with a precision ("Business Analyst - Produits Tech") names that role only when the
+  // posting says the precision too: a Business Analyst in a bank's back office is not one "Produits Tech".
+  const text = fold(`${offer.title} ${job} ${offer.description ?? ""}`);
+  const precise = (p: string) => {
+    const extra = fold(p.slice(core(p).length)).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !QUALIFIER_STOP.has(w));
+    return extra.every((w) => text.includes(w.slice(0, 5)));
+  };
+  const one = (p: string, t: string, d: string) => namesRole(t, d, { ...criteria, targetRoles: [p], titleVariants: [] }) && precise(p);
+  const roles = [...criteria.targetRoles, ...criteria.titleVariants];
+  const titleNames = roles.some((p) => one(p, offer.title, offer.description ?? ""));
+  const jobNames = Boolean(job) && roles.some((p) => one(p, job, ""));
   const bridge = namesRole(offer.title, offer.description ?? "", bridges) || (Boolean(job) && namesRole(job, "", bridges));
   // The title says the role, the missions describe another job: a trap ("Product Manager" doing sales).
   const otherFamily = Boolean(ctx.family && f.family && f.family !== "autre" && f.family !== ctx.family);

@@ -192,4 +192,5 @@ export function getLlm(): LlmProvider {
   return cached;
 }
 
-export const LLM_UNAVAILABLE_MESSAGE = "Scout n'arrive pas à joindre l'IA pour le moment. Réessaie dans un instant.";
+// Shown where a feature needs a model that cannot answer: what is happening and what still works.
+export const LLM_UNAVAILABLE_MESSAGE = "Cette fonction revient très bientôt : on installe une nouvelle IA, gratuite, qui tourne chez Scout. Le tri des offres et le reste marchent, et tu peux modifier ta recherche à la main.";
