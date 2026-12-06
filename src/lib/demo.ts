@@ -178,7 +178,7 @@ export async function seedDemoExtras(db: SupabaseClient, userId: string) {
       comparison: null,
       recruiter,
     });
-    const { data: asked } = await db.from("offer_scores").select("offer:offers(skills)").eq("user_id", userId).eq("scored_by", "llm").limit(1500);
+    const { data: asked } = await db.from("offer_scores").select("offer:offers(skills)").eq("user_id", userId).in("scored_by", ["llm", "rules"]).limit(1500);
     const names = ((asked ?? []) as unknown as { offer: { skills: { name: string }[] | null } | null }[]).flatMap((r) => (r.offer?.skills ?? []).map((s) => s.name));
     await db.from("profiles").update({ cv_skills: cvSkillsFrom(DEMO_CV_TEXT, [...names, ...top.map((t) => t.name)]) }).eq("id", userId);
     done.push("analyse de CV");

@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     }
 
     // Which skills asked by the person's offers this CV mentions: kept (the CV itself is not).
-    const { data: asked } = await supabase.from("offer_scores").select("offer:offers(skills)").eq("user_id", user.id).eq("scored_by", "llm").limit(1500);
+    const { data: asked } = await supabase.from("offer_scores").select("offer:offers(skills)").eq("user_id", user.id).in("scored_by", ["llm", "rules"]).limit(1500);
     const names = ((asked ?? []) as unknown as { offer: { skills: { name: string }[] | null } | null }[]).flatMap((r) => (r.offer?.skills ?? []).map((sk) => sk.name));
     await supabase.from("profiles").update({ cv_skills: cvSkillsFrom(text, [...names, ...top.map((t) => t.name)]) }).eq("id", user.id);
 

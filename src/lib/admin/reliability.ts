@@ -17,7 +17,7 @@ export async function nextCheck(db: SupabaseClient, userId: string): Promise<Che
   const checked = new Set((done ?? []).map((d) => d.offer_id as string));
   const ids: { offer_id: string; level: string }[] = [];
   for (let f = 0; ; f += 1000) {
-    const { data } = await db.from("offer_scores").select("offer_id, level").eq("user_id", userId).eq("criteria_version", version).eq("scored_by", "llm").range(f, f + 999);
+    const { data } = await db.from("offer_scores").select("offer_id, level").eq("user_id", userId).eq("criteria_version", version).in("scored_by", ["llm", "rules"]).range(f, f + 999);
     ids.push(...((data ?? []) as typeof ids));
     if (!data || data.length < 1000) break;
   }
