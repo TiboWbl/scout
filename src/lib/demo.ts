@@ -21,7 +21,7 @@ export const DEMO_CRITERIA = Criteria.parse({
   experienceYears: 1,
   languages: ["Français", "Anglais courant"],
   availability: "immédiate",
-  openness: 60,
+  openness: 50,
 });
 
 const DEMO_CAREER_TEXT = "J'aime parler aux utilisateurs, comprendre ce qui les bloque et trouver avec l'équipe la solution la plus simple. Les chiffres m'aident à décider. Je veux devenir Product Manager dans la santé ou l'éducation.";

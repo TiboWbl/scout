@@ -69,10 +69,10 @@ describe("un métier écrit avec une précision", () => {
     expect(ruleJudgement(bank, facts({ job: "Business Analyst", family: "finance" }), false, c).level).toBe("ecartee");
     expect(ruleJudgement(tech, facts({ job: "Business Analyst", family: "data" }), false, c).level).not.toBe("ecartee");
   });
-  it("chez une favorite d'un secteur prioritaire, seul un métier de la même famille est une passerelle", () => {
+  it("chez une favorite, un autre métier n'est jamais une passerelle, même mal lu", () => {
     expect(ruleJudgement(offer("Corporate Paralegal"), facts({ job: "Juriste", family: "juridique", sector: "sante" }), true, ctx).level).toBe("ecartee");
     expect(ruleJudgement(offer("Business Development Representative"), facts({ job: "Commercial", family: "vente", sector: "sante" }), true, ctx).level).toBe("ecartee");
-    expect(ruleJudgement(offer("Product Operations"), facts({ job: "Product Operations", family: "produit", sector: "sante" }), true, ctx).level).toBe("tremplin");
+    expect(ruleJudgement(offer("Médecin du travail"), facts({ job: "Médecin du travail", family: "produit", sector: "sante" }), true, ctx).level).toBe("ecartee");
   });
   it("deux ans demandés : jamais « ouvert aux débutants »", () => {
     expect(ruleJudgement({ ...offer("Product Manager"), experience_min_years: 2 }, facts({}), false, ctx).why).not.toMatch(/débutants/);

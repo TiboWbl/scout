@@ -105,14 +105,13 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
   // in the title is the same job, never a trap.
   const words = (t: string) => fold(t).split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
   const shortened = Boolean(job) && words(job).every((w) => words(offer.title).includes(w));
-  let match: "metier_vise" | "passerelle" | "autre" = jobNames || (titleNames && (!otherFamily || shortened)) ? "metier_vise" : bridge ? "passerelle" : "autre";
+  const match: "metier_vise" | "passerelle" | "autre" = jobNames || (titleNames && (!otherFamily || shortened)) ? "metier_vise" : bridge ? "passerelle" : "autre";
   const trap = titleNames && !jobNames && !shortened && otherFamily && job ? `L'intitulé ressemble à ton métier, mais les missions sont celles d'un autre métier : ${job}.` : null;
 
   const code = f.sector ?? "autre";
   const sector = ctx.avoided.has(code) ? "a_eviter" : ctx.priority.has(code) ? "prioritaire" : ctx.accepted.has(code) ? "accepte" : ctx.priority.size + ctx.accepted.size === 0 ? "accepte" : "autre";
-  // A favourite company's offer in a sector the person puts first: a way in only within the same family of
-  // jobs. A lawyer or a salesperson there does not lead to Product Manager.
-  if (match === "autre" && favorite && sector === "prioritaire" && !trap && ctx.family !== null && f.family === ctx.family) match = "passerelle";
+  // A favourite company never makes another job a way in: the family read by a small model is not reliable
+  // enough ("Médecin du travail" read as "produit"). The title or the real job must name the role or a bridge.
 
   // Chances: the years asked (written, or the missions' level as an estimate) against the person's.
   const asked = offer.experience_min_years ?? f.years;
