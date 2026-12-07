@@ -50,11 +50,13 @@ const OFFER_FIELDS =
 // One shape for every feed query, server-side for the selection and client-side for "Écartées".
 export const SCORE_SELECT = `level, out_of_zone, excluded_reason, missions, salary, experience_asked, score_interet, score_chances, score_tremplin, why, watch, scored_by, offer:offers(${OFFER_FIELDS})`;
 
-// Search engines keep postings long after they close; a career page lists only open ones (an offer
-// gone from it is archived). So only an offer known from engines alone grows stale with age.
 const ENGINES = new Set(["adzuna", "jooble", "careerjet", "france-travail"]);
-export function isStaleOffer(offer: Pick<FeedOffer, "published_at" | "first_seen_at" | "sources">, now = Date.now()) {
-  return (offer.sources ?? []).every((s) => ENGINES.has(s)) && isStale(offer.published_at ?? offer.first_seen_at, now);
+// Beyond 60 days an offer is hidden by default, wherever it was read: a career page also keeps permanent
+// postings (9 to 35 months old) with no position behind them. One click shows them. An offer the employer
+// put online again counts from that day.
+export function isStaleOffer(offer: Pick<FeedOffer, "published_at" | "first_seen_at" | "reposted_at">, now = Date.now()) {
+  const dates = [offer.published_at ?? offer.first_seen_at, offer.reposted_at].filter((d): d is string => Boolean(d));
+  return dates.every((d) => isStale(d, now));
 }
 
 // The same posting seen on a search engine and on the company's own page, under a slightly different

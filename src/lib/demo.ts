@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Criteria, CvSummary } from "@/lib/domain/criteria";
+import { isStaleOffer } from "@/lib/domain/feed";
 
 // Public demo: Camille, a fictional junior PM in Paris. Her profile is scored by the scheduled job on
 // the real offers, like anyone's; visitors only read. Nothing here is about a real person.
@@ -11,7 +12,8 @@ export const DEMO_CRITERIA = Criteria.parse({
   titleVariants: ["Junior Product Manager", "Associate Product Manager", "Chef de produit digital", "PO"],
   bridgeRoles: ["Product Analyst", "UX Researcher"],
   sectorsPriority: ["Santé", "Mobilité", "Éducation"],
-  sectorsAvoid: ["Jeux d'argent"],
+  // Digital products only: in food or fashion, "Product Manager" mostly names a brand marketing job.
+  sectorsAvoid: ["Jeux d'argent", "Agroalimentaire", "Mode et beauté"],
   otherSectors: { open: true, condition: "une équipe produit structurée" },
   zone: { places: [{ label: "Paris", kind: "city", country: "FR" }, { label: "Île-de-France", kind: "region", country: "FR" }], remoteOk: true },
   outOfZone: "never",
@@ -76,12 +78,12 @@ const NOTES = [
 export async function seedDemoApplications(db: SupabaseClient, userId: string) {
   const { data: scores } = await db
     .from("offer_scores")
-    .select("level, offer:offers(id, title, apply_url, archived_at, company:companies(name))")
+    .select("level, offer:offers(id, title, apply_url, archived_at, published_at, first_seen_at, reposted_at, company:companies(name))")
     .eq("user_id", userId)
     .neq("level", "ecartee")
     .limit(60);
-  type Row = { offer: { id: string; title: string; apply_url: string; archived_at: string | null; company: { name: string } | null } | null };
-  const offers = ((scores ?? []) as unknown as Row[]).map((r) => r.offer).filter((o): o is NonNullable<Row["offer"]> => Boolean(o && !o.archived_at));
+  type Row = { offer: { id: string; title: string; apply_url: string; archived_at: string | null; published_at: string | null; first_seen_at: string; reposted_at: string | null; company: { name: string } | null } | null };
+  const offers = ((scores ?? []) as unknown as Row[]).map((r) => r.offer).filter((o): o is NonNullable<Row["offer"]> => Boolean(o && !o.archived_at && !isStaleOffer(o)));
   await db.from("applications").delete().eq("user_id", userId);
   const now = Date.now();
   const plan = [

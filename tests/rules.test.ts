@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Criteria, CvSummary } from "@/lib/domain/criteria";
+import { DEMO_CRITERIA } from "@/lib/demo";
+import { isStaleOffer } from "@/lib/domain/feed";
 import { roleFamily, ruleContext, ruleJudgement, sectorCodes, type StoredFacts } from "@/lib/scoring/rules";
 
 // Fictional profiles and offers: the traps the model used to catch, caught now by rules on read facts.
@@ -66,5 +68,24 @@ describe("un métier écrit avec une précision", () => {
     const tech = { title: "Business Analyst (H/F)", experience_min_years: null, experience_level: null, description: "Dans le cadre du développement de produits Data, vous collaborez avec les équipes Tech et Produit." };
     expect(ruleJudgement(bank, facts({ job: "Business Analyst", family: "finance" }), false, c).level).toBe("ecartee");
     expect(ruleJudgement(tech, facts({ job: "Business Analyst", family: "data" }), false, c).level).not.toBe("ecartee");
+  });
+  it("chez une favorite d'un secteur prioritaire, seul un métier de la même famille est une passerelle", () => {
+    expect(ruleJudgement(offer("Corporate Paralegal"), facts({ job: "Juriste", family: "juridique", sector: "sante" }), true, ctx).level).toBe("ecartee");
+    expect(ruleJudgement(offer("Business Development Representative"), facts({ job: "Commercial", family: "vente", sector: "sante" }), true, ctx).level).toBe("ecartee");
+    expect(ruleJudgement(offer("Product Operations"), facts({ job: "Product Operations", family: "produit", sector: "sante" }), true, ctx).level).toBe("tremplin");
+  });
+  it("deux ans demandés : jamais « ouvert aux débutants »", () => {
+    expect(ruleJudgement({ ...offer("Product Manager"), experience_min_years: 2 }, facts({}), false, ctx).why).not.toMatch(/débutants/);
+    expect(ruleJudgement({ ...offer("Product Manager"), experience_min_years: 1 }, facts({}), false, ctx).why).toMatch(/débutants/);
+  });
+  it("la démo ne garde pas un Product Manager de l'agroalimentaire", () => {
+    expect([...sectorCodes(DEMO_CRITERIA.sectorsAvoid)].sort()).toEqual(["alimentation", "jeux_argent", "luxe_mode_beaute"]);
+  });
+  it("plus de 60 jours : masquée par défaut, sauf si l'employeur l'a remise en ligne", () => {
+    const now = Date.parse("2026-12-07T12:00:00Z");
+    const old = { published_at: "2026-03-01T00:00:00Z", first_seen_at: "2026-10-06T00:00:00Z", reposted_at: null };
+    expect(isStaleOffer(old, now)).toBe(true);
+    expect(isStaleOffer({ ...old, reposted_at: "2026-12-01T00:00:00Z" }, now)).toBe(false);
+    expect(isStaleOffer({ ...old, published_at: "2026-11-20T00:00:00Z" }, now)).toBe(false);
   });
 });

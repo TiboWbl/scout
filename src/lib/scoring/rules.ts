@@ -110,8 +110,9 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
 
   const code = f.sector ?? "autre";
   const sector = ctx.avoided.has(code) ? "a_eviter" : ctx.priority.has(code) ? "prioritaire" : ctx.accepted.has(code) ? "accepte" : ctx.priority.size + ctx.accepted.size === 0 ? "accepte" : "autre";
-  // A favourite company's offer in a sector the person puts first: worth a look as a way in.
-  if (match === "autre" && favorite && sector === "prioritaire" && !trap) match = "passerelle";
+  // A favourite company's offer in a sector the person puts first: a way in only within the same family of
+  // jobs. A lawyer or a salesperson there does not lead to Product Manager.
+  if (match === "autre" && favorite && sector === "prioritaire" && !trap && ctx.family !== null && f.family === ctx.family) match = "passerelle";
 
   // Chances: the years asked (written, or the missions' level as an estimate) against the person's.
   const asked = offer.experience_min_years ?? f.years;
@@ -132,7 +133,8 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
 
   const parts = [
     match === "metier_vise" ? "Ton métier" : match === "passerelle" ? "Une passerelle vers ton métier" : null,
-    reach ? (f.beginners || f.level === "junior" || offer.experience_level === "junior" ? "ouvert aux débutants" : "à ton niveau d'expérience") : null,
+    // Never "ouvert aux débutants" beside two years asked: the years written win over the level read.
+    !reach ? null : asked !== null && asked >= 2 ? (years !== null && asked <= years ? "à ton niveau d'expérience" : null) : f.beginners || f.level === "junior" || offer.experience_level === "junior" ? "ouvert aux débutants" : "à ton niveau d'expérience",
     sector === "prioritaire" ? "dans un secteur que tu vises" : null,
     favorite ? "chez une de tes entreprises favorites" : null,
   ].filter(Boolean);
