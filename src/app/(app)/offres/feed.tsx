@@ -312,9 +312,9 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
       {progress && <SortingBanner progress={progress} total={total} excluded={excludedCount} shown={initial.length} />}
 
       <div className="mb-5 mt-5">
-        {/* Two columns: the search over the level selector, "Modifier ma recherche" over the refinements,
-            each pair as wide as its widest part, each line as tall as the search field. */}
-        <div className="grid w-fit max-w-full grid-cols-1 gap-3 sm:grid-cols-[auto_auto]">
+        {/* The search with "Modifier ma recherche" beside it, then the levels with the refinements: a line
+            too narrow for both puts the refinements under the levels, never a level on a line of its own. */}
+        <div className="flex max-w-[46rem] flex-col gap-3 sm:flex-row">
           <input
             type="search"
             value={query}
@@ -323,7 +323,9 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
             aria-label="Rechercher une entreprise ou un intitulé"
             className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm placeholder:text-muted focus:border-ink focus:outline-none"
           />
-          <EditSearchButton className="h-full w-full justify-center whitespace-nowrap" />
+          <EditSearchButton className="justify-center whitespace-nowrap" />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
           <div role="radiogroup" aria-label="Niveau" className="inline-flex flex-wrap gap-y-1 rounded-xl border border-line bg-surface p-1">
             {LEVEL_FILTERS.map((f) => (
               <button

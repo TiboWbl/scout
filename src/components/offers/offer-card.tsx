@@ -7,7 +7,7 @@ import { REMOTE_LABELS } from "@/lib/domain/offer";
 import { tintStyle } from "@/lib/design/color";
 import { freshness, placeLabel } from "@/lib/format";
 import { isNewOffer, NEW_PILL } from "@/lib/domain/feed";
-import { experienceText } from "@/lib/domain/signals";
+import { backedEstimate, experienceText } from "@/lib/domain/signals";
 import { CompanyLogo } from "@/components/company-logo";
 import { NopeIcon, SaveIcon } from "@/components/icons";
 import { LevelBadge } from "@/components/level-badge";
@@ -32,7 +32,7 @@ export function OfferCard({ item, favorite = false, selected, onOpen, onSave, on
   const style = useMemo(() => tintStyle(offer.company.accent_color), [offer.company.accent_color]);
   const seenAt = offer.published_at ?? offer.first_seen_at;
   // What the posting states (read deterministically) first, else what the model quoted from it.
-  const experience = experienceText(offer.experience_min_years, offer.experience_max_years, offer.experience_level, offer.seniority_estimate) ?? item.experience_asked;
+  const experience = experienceText(offer.experience_min_years, offer.experience_max_years, offer.experience_level, backedEstimate(offer.title, offer.seniority_estimate)) ?? item.experience_asked;
   // On the card, only what is known, in a few words: the details are one click away.
   const shortExperience = experience?.replace(/^Non précisée · missions de niveau (\S+) \(estimé\)$/, "Niveau $1 (estimé)").replace(/^Non précisée$/, "").replace(/^(\d.*)$/, "Expérience : $1") || null;
   const salary = offer.salary_text ?? item.salary;

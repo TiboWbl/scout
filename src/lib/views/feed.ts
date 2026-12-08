@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Criteria } from "@/lib/domain/criteria";
+import { companyLabel } from "@/lib/format";
 import { SCORE_SELECT, withoutEngineCopies, type FeedItem } from "@/lib/domain/feed";
 
 // Data for the Offres screen. The same loader serves a signed-in person (their own client, RLS) and
@@ -29,7 +30,7 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
     .filter((r) => r.offer && !r.offer.archived_at && !applied.has(r.offer.id))
     .map((r) => ({
       ...r,
-      offer: r.offer!,
+      offer: { ...r.offer!, company: { ...r.offer!.company, name: companyLabel(r.offer!.company.name) } },
       saved: actionByOffer.get(r.offer!.id)?.saved ?? false,
       dismissed: actionByOffer.get(r.offer!.id)?.dismissed ?? false,
     })));

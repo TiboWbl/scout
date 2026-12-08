@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Criteria } from "@/lib/domain/criteria";
 import { roleText, splitRequirements } from "@/lib/domain/requirements";
+import { isStaleOffer } from "@/lib/domain/feed";
 import { isExcerptOnly } from "@/lib/collect/complete";
 import { slug } from "@/lib/collect/normalize";
 import type { Skill } from "@/lib/scoring/judge";
@@ -96,7 +97,8 @@ export async function loadMarketDataset(db: SupabaseClient): Promise<MarketDatas
 }
 
 // Freelance platforms and job boards post for others: they are not who hires.
-const INTERMEDIARY = /collective\.?work|free-?work|malt\b|creme de la creme|freelance|jobs?\b|interim|staffing|talents?\b|recrutement|hays|michael page|robert half|nexton/;
+const INTERMEDIARY = /jobgether|collective\.?work|free-?work|malt\b|creme de la creme|freelance|jobs?\b|interim|staffing|talents?\b|recrutement|hays|michael page|robert half|nexton/;
+export const isIntermediary = (name: string) => INTERMEDIARY.test(fold(name));
 // When the offer went out: the posting's own date when it gives one, else the day Scout first saw it.
 const postedAt = (r: Row) => Date.parse(r.published_at ?? r.first_seen_at);
 
@@ -221,7 +223,7 @@ export async function computeMarket(
   }
   const ranked = [...recent.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20);
   const names = await set.company(ranked.map(([id]) => id));
-  const top = ranked.filter(([id]) => names.get(id) && !INTERMEDIARY.test(fold(names.get(id)!.name))).slice(0, 8);
+  const top = ranked.filter(([id]) => names.get(id) && !isIntermediary(names.get(id)!.name)).slice(0, 8);
 
   return {
     day: at.toISOString().slice(0, 10),
@@ -259,14 +261,16 @@ export async function profileInputs(db: SupabaseClient, profileId: string, { sel
   for (let f = 0; withSelection; f += 1000) {
     const { data } = await db
       .from("offer_scores")
-      .select("offer_id, level, offer:offers!inner(archived_at)")
+      .select("offer_id, level, offer:offers!inner(archived_at, published_at, first_seen_at, reposted_at)")
       .eq("user_id", profileId)
       .eq("criteria_version", p?.criteria_version ?? 0)
       .neq("level", "ecartee")
       .is("offer.archived_at", null)
       .range(f, f + 999);
-    selection.push(...(data ?? []).map((r) => r.offer_id as string));
-    confirmed.push(...(data ?? []).filter((r) => r.level === "coeur" || r.level === "solide").map((r) => r.offer_id as string));
+    // "Tes offres" are those Offres shows: not the ones over 60 days old.
+    const shown = (data ?? []).filter((r) => !isStaleOffer(r.offer as unknown as Parameters<typeof isStaleOffer>[0]));
+    selection.push(...shown.map((r) => r.offer_id as string));
+    confirmed.push(...shown.filter((r) => r.level === "coeur" || r.level === "solide").map((r) => r.offer_id as string));
     if (!data || data.length < 1000) break;
   }
   // The first full day of collection for these roles (the person's own search brings their offers in).

@@ -141,7 +141,7 @@ export function Board({ items: initial, demo = false, base = "", addUrl = null }
           </Link>
         </div>
       ) : (
-        <div className="mt-8 grid grid-cols-1 gap-4 overflow-x-auto pb-2 md:grid-cols-5">
+        <div className="mt-8 grid grid-cols-1 gap-4 overflow-x-auto pb-2 md:grid-cols-[repeat(5,minmax(13.5rem,1fr))]">
           {COLUMNS.map((col) => {
             const cards = items.filter((i) => col.stages.includes(i.stage));
             return (

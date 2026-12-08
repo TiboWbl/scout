@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { marketInsights, type MarketInsights } from "./advice";
-import { loadMarketDataset, MARKET_METHOD, profileInputs, type MarketData } from "./compute";
-import { inCvCheck } from "@/lib/views/skills";
+import { isIntermediary, loadMarketDataset, MARKET_METHOD, profileInputs, type MarketData } from "./compute";
+import { companyLabel } from "@/lib/format";
+import { inCvCheck, isSkill } from "@/lib/views/skills";
 import { historyStart, refreshMarket, refreshRole, snapshots } from "./store";
 
 const DAY = 86_400_000;
@@ -44,7 +45,7 @@ export async function marketPage(db: SupabaseClient, userId: string, role = ""):
   const { cvSkills, historyFrom } = await profileInputs(db, userId, { selection: false });
   const cvKnown = cvSkills.length > 0;
   const has = inCvCheck("", cvSkills);
-  const today: MarketData = { ...latest, skills: latest.skills.map((s) => ({ ...s, inCv: cvKnown && has(s.key ?? "") })) };
+  const today: MarketData = { ...latest, companies: latest.companies.filter((c) => !isIntermediary(c.name)).map((c) => ({ ...c, name: companyLabel(c.name) })), skills: latest.skills.filter((s) => isSkill(s.key ?? "")).map((s) => ({ ...s, inCv: cvKnown && has(s.key ?? "") })) };
   const t = Date.parse(kept[0].day);
   // Only pictures counted the same way: a change of method must never show as a change of the market.
   // Never before Scout collected these roles: the market would look like it grew.

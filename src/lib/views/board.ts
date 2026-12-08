@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { companyLabel } from "@/lib/format";
 import type { Application } from "@/lib/domain/application";
 
 export type BoardItem = Application & { domain: string | null; brand: string | null; accent: string | null };
@@ -12,6 +13,7 @@ export async function loadBoard(db: SupabaseClient, userId: string): Promise<Boa
   type Row = Application & { offer: { company: { domain: string | null; brand: string | null; accent_color: string | null } | null } | null };
   return ((data ?? []) as unknown as Row[]).map(({ offer, ...a }) => ({
     ...a,
+    company: companyLabel(a.company),
     domain: offer?.company?.domain ?? null,
     brand: offer?.company?.brand ?? null,
     accent: offer?.company?.accent_color ?? null,

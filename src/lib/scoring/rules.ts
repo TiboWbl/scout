@@ -1,5 +1,6 @@
 import type { Criteria, CvSummary } from "@/lib/domain/criteria";
 import type { Family, Sector } from "./facts";
+import { backedEstimate } from "@/lib/domain/signals";
 import { deriveLevel, type Judgement } from "./judge";
 import { core, namesRole } from "./relevance";
 
@@ -132,8 +133,9 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
 
   const parts = [
     match === "metier_vise" ? "Ton métier" : match === "passerelle" ? "Une passerelle vers ton métier" : null,
-    // Never "ouvert aux débutants" beside two years asked: the years written win over the level read.
-    !reach ? null : asked !== null && asked >= 2 ? (years !== null && asked <= years ? "à ton niveau d'expérience" : null) : f.beginners || f.level === "junior" || offer.experience_level === "junior" ? "ouvert aux débutants" : "à ton niveau d'expérience",
+    // Never "ouvert aux débutants" beside two years asked or missions read as confirmed: the card would
+    // contradict itself.
+    !reach ? null : asked !== null && asked >= 2 ? (years !== null && asked <= years ? "à ton niveau d'expérience" : null) : offer.experience_level === "junior" || f.level === "junior" || (f.beginners && f.level === null) ? "ouvert aux débutants" : f.beginners ? null : "à ton niveau d'expérience",
     sector === "prioritaire" ? "dans un secteur que tu vises" : null,
     favorite ? "chez une de tes entreprises favorites" : null,
   ].filter(Boolean);
@@ -149,9 +151,8 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
     contract_found: null,
     company_product: null,
     skills: null,
-    // A small model reads "senior" too readily: without a senior title or years asked to back it, the
-    // missions count as confirmed (never set aside on that estimate alone).
-    seniority: f.level === "senior" && asked === null && !/\b(senior|sr|lead|head|principal|staff|director|directeur|directrice|chief|vp|manager of)\b/i.test(offer.title) ? "confirme" : f.level,
+    // Never set aside on a "senior" estimate alone (see backedEstimate).
+    seniority: asked === null ? backedEstimate(offer.title, f.level) : f.level,
     score_interet: Math.min(100, (match === "metier_vise" ? 75 : 50) + (sector === "prioritaire" ? 15 : 0) + (favorite ? 10 : 0)),
     score_chances: chances,
     score_tremplin: match === "passerelle" ? 70 : 50,

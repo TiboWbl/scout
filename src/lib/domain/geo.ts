@@ -90,6 +90,21 @@ const DEPARTMENTS: Record<string, string> = Object.fromEntries(
   }).flatMap(([region, codes]) => codes.split(" ").map((d) => [d, region])),
 );
 
+// Départements by name, read only as a whole part of the place ("Saint-Nazaire, Loire-Atlantique"): "Nord"
+// or "Manche" inside a longer name says nothing.
+const DEPARTMENT_NAMES = new Map(
+  Object.entries({
+    IDF: "seine et marne|yvelines|essonne|hauts de seine|seine saint denis|val de marne|val d oise",
+    ARA: "ain|allier|ardeche|cantal|drome|isere|loire|haute loire|puy de dome|rhone|savoie|haute savoie",
+    PAC: "alpes de haute provence|hautes alpes|alpes maritimes|bouches du rhone|var|vaucluse",
+    OCC: "ariege|aude|aveyron|gard|haute garonne|gers|herault|lot|lozere|hautes pyrenees|pyrenees orientales|tarn|tarn et garonne",
+    NAQ: "charente|charente maritime|correze|creuse|dordogne|gironde|landes|lot et garonne|pyrenees atlantiques|deux sevres|vienne|haute vienne",
+    HDF: "aisne|nord|oise|pas de calais|somme", PDL: "loire atlantique|maine et loire|mayenne|sarthe|vendee", BRE: "cotes d armor|finistere|ille et vilaine|morbihan",
+    GES: "ardennes|aube|marne|haute marne|meurthe et moselle|meuse|moselle|bas rhin|haut rhin|vosges", NOR: "calvados|eure|manche|orne|seine maritime",
+    CVL: "cher|eure et loir|indre|indre et loire|loir et cher|loiret", BFC: "cote d or|doubs|jura|nievre|haute saone|saone et loire|yonne|territoire de belfort", COR: "corse du sud|haute corse",
+  }).flatMap(([region, names]) => names.split("|").map((n) => [n, region] as const)),
+);
+
 const EU = new Set(["FR", "DE", "ES", "PT", "NL", "BE", "IT", "IE", "LU", "PL", "SE", "DK", "AT", "CZ", "RO", "GR", "FI"]);
 const US_STATES = /\b(NY|MA|CA|WA|TX|IL|CO|GA|FL|DC|NJ|PA|OR|VA|NC|MN|AZ|UT)\b/;
 
@@ -177,6 +192,9 @@ function parseSegment(segment: string): Place | null {
     const department = postcode ? DEPARTMENTS[postcode.startsWith("20") ? "20" : postcode.slice(0, 2)] : undefined;
     if (department) return { region: department, country: "FR" };
     for (const [re, region] of REGION_ALIASES) if (re.test(n)) return { region, country: "FR" };
+    // After a town only: alone, "Vienne" may be the Austrian capital.
+    const named = segment.split(",").slice(1).map((p) => DEPARTMENT_NAMES.get(flat(p))).find(Boolean);
+    if (named) return { region: named, country: "FR" };
   }
   return country ? { country } : null;
 }

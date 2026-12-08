@@ -66,7 +66,7 @@ export async function MarketView({ db, userId, base = "", metier }: { db: Supaba
           )}
           {m.total > 0 && m.experience.juniorLabeled / m.total < 0.15 && (
             <p className="mt-2 max-w-3xl text-[14px] text-muted">
-              Peu de ces offres s&apos;adressent aux débutants ({m.experience.juniorLabeled} sur {m.total}). Un métier voisin en recrute peut-être davantage :{" "}
+              Seulement {m.experience.juniorLabeled} offre{m.experience.juniorLabeled > 1 ? "s" : ""} sur {m.total} affiche{m.experience.juniorLabeled > 1 ? "nt" : ""} « junior » dans l&apos;intitulé. Un métier voisin recrute peut-être davantage de débutants :{" "}
               <Link href={`${base}/metiers`} className="font-medium text-ink underline underline-offset-2">
                 trouver ton métier
               </Link>

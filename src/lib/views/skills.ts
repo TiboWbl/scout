@@ -118,7 +118,9 @@ export function cvSkillsFrom(cvText: string, names: string[]): string[] {
 export const spellings = (k: string) => [k, ...Object.entries(ALIASES).filter(([, v]) => v === k).map(([a]) => a), ...(k === "anglai" ? ["english"] : [])];
 
 // Words too general to be a skill on their own ("data", "produit"): never counted alone.
-const TOO_GENERAL = new Set(["data", "analyse", "produit", "product", "digital", "projet", "project", "client", "gestion", "business", "management", "equipe", "outil", "process", "strategie", "it", "web", "tech", "technique", "service", "operation", "vision", "impact", "qualite", "suivi", "conseil", "performance", "informatique", "workflow", "impact direct", "outils digitaux", "digitalisation", "standard", "transformation"]);
+const TOO_GENERAL = new Set(["data", "analyse", "produit", "product", "digital", "projet", "project", "client", "gestion", "business", "management", "equipe", "outil", "process", "strategie", "it", "web", "tech", "technique", "service", "operation", "vision", "impact", "qualite", "suivi", "conseil", "performance", "informatique", "workflow", "impact direct", "outils digitaux", "digitalisation", "standard", "transformation", "innovation", "nice to have", "must have"]);
+// Pictures taken before a word was set aside may still hold it.
+export const isSkill = (k: string) => !TOO_GENERAL.has(k);
 
 const NEUTRAL = new Set(["produit", "product", "digital", "digitale", "professionnel", "professionnelle", "courant", "avance", "avancee", "solide", "efficace"]);
 const SHORT_SKILLS = new Set(["ia", "ux", "ui", "qa", "bi", "ml", "r", "c"]);

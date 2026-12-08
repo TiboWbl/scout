@@ -66,7 +66,12 @@ const titleWords = (title: string, company: string) => {
   const noise = new Set(["cdi", "cdd", "stage", "alternance", "paris", "france", "remote", "hybride", ...fold(company).split(/[^a-z0-9]+/)]);
   return new Set(fold(title).replace(/\((?:h|f|x|m|n|w|d)(?:\/(?:h|f|x|m|n|w|d))+\)|\b(?:h|f|x|m|n|w|d)(?:\/(?:h|f|x|m|n|w|d))+\b/g, " ").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !noise.has(w)));
 };
-export function withoutEngineCopies<T extends { offer: Pick<FeedOffer, "title" | "sources" | "company"> }>(items: T[]): T[] {
+export function withoutEngineCopies<T extends { offer: Pick<FeedOffer, "title" | "sources" | "company"> }>(all: T[]): T[] {
+  // Two engines may each rewrite the title of one posting ("Product Manager Junior", "Product Manager Junior,
+  // Discovery & Impact"): the plainest is kept. Three shared words at least, so two real posts stay two.
+  const engine = all.filter((i) => (i.offer.sources ?? []).every((s) => ENGINES.has(s))).map((i) => ({ i, words: titleWords(i.offer.title, i.offer.company.name) }));
+  const doubles = new Set(engine.filter((b) => engine.some((a) => a.i !== b.i && a.i.offer.company.id === b.i.offer.company.id && a.words.size >= 3 && a.words.size < b.words.size && [...a.words].every((w) => b.words.has(w)))).map((b) => b.i));
+  const items = all.filter((i) => !doubles.has(i));
   const own = items.filter((i) => !(i.offer.sources ?? []).every((s) => ENGINES.has(s)));
   return items.filter((i) => {
     if (!(i.offer.sources ?? []).every((s) => ENGINES.has(s))) return true;

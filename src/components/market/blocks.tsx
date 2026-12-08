@@ -35,7 +35,7 @@ export function ExperienceBlock({ m }: { m: MarketData }) {
       </ul>
       {m.experience.juniorLabeled >= 5 && (
         <p className="mt-4 rounded-xl bg-pill-solid px-3.5 py-2.5 text-[13.5px]">
-          Sur {m.experience.juniorLabeled} offres affichées « junior », {m.experience.juniorAsking2} demandent quand même 2 ans ou plus.
+          Sur {m.experience.juniorLabeled} offres affichées « junior », {m.experience.juniorAsking2 === 0 ? "aucune ne demande" : m.experience.juniorAsking2 === 1 ? "1 demande quand même" : `${m.experience.juniorAsking2} demandent quand même`} 2 ans ou plus.
         </p>
       )}
     </section>

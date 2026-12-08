@@ -32,5 +32,18 @@ export function shortDate(iso: string | null | undefined) {
 export function placeLabel(places: { city?: string; region?: string; country?: string }[], raw: string | null): string {
   const cities = places.map((p) => p.city).filter(Boolean);
   if (cities.length) return cities.slice(0, 2).join(", ") + (cities.length > 2 ? ` +${cities.length - 2}` : "");
-  return raw?.split(/[;|]/)[0]?.trim() || "Lieu non précisé";
+  const first = raw?.split(/[;|]/)[0]?.trim();
+  if (!first) return "Lieu non précisé";
+  // A full address reads as its town: "25 rue X, 59650 Villeneuve-d'Ascq, France" → "Villeneuve-d'Ascq",
+  // "Marcq-en-Barœul, Hauts-de-France, France" → "Marcq-en-Barœul".
+  const parts = first.split(",").map((p) => p.trim()).filter(Boolean);
+  const town = parts.map((p) => /^\d{5}\s+(\D.*)$/.exec(p)?.[1]).find(Boolean);
+  return town ?? (parts.length >= 3 && !/^\d/.test(parts[0]) ? parts[0] : first);
 }
+
+// A career page's address is not how a company writes its name ("decathlontechnology", "AccorCorpo").
+// Only the name shown changes: the one stored still links the company to its page.
+const COMPANY_LABELS: Record<string, string> = {
+  accorcorpo: "Accor", decathlontechnology: "Decathlon Technology", "mistral.ai": "Mistral AI", mirakllabs: "Mirakl", loreal: "L'Oréal", foxelligroup: "Foxelli", lapeyre: "Lapeyre", it: "Entreprise non précisée",
+};
+export const companyLabel = (name: string) => COMPANY_LABELS[name.trim().toLowerCase()] ?? name;

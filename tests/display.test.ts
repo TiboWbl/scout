@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { withoutEngineCopies } from "@/lib/domain/feed";
+import { parseLocation, zoneVerdict } from "@/lib/domain/geo";
+import { backedEstimate } from "@/lib/domain/signals";
+import { companyLabel, placeLabel } from "@/lib/format";
+import { isIntermediary } from "@/lib/market/compute";
+import { isSkill } from "@/lib/views/skills";
+
+describe("ce que la personne lit", () => {
+  it("une adresse complète se lit comme sa ville", () => {
+    expect(placeLabel([], "12 rue Fictive, 59650 Villeneuve-d'Ascq, France")).toBe("Villeneuve-d'Ascq");
+    expect(placeLabel([], "Marcq-en-Barœul, Hauts-de-France, France")).toBe("Marcq-en-Barœul");
+    expect(placeLabel([], "Saint-Nazaire, Loire-Atlantique")).toBe("Saint-Nazaire, Loire-Atlantique");
+    expect(placeLabel([{ city: "Paris" }], "Paris, France")).toBe("Paris");
+    expect(placeLabel([], null)).toBe("Lieu non précisé");
+  });
+
+  it("l'adresse d'une page carrière n'est pas le nom de l'entreprise", () => {
+    expect(companyLabel("decathlontechnology")).toBe("Decathlon Technology");
+    expect(companyLabel("Entreprise Fictive")).toBe("Entreprise Fictive");
+  });
+
+  it("un niveau senior estimé sans intitulé senior se lit confirmé, comme dans le tri", () => {
+    expect(backedEstimate("Product Manager", "senior")).toBe("confirme");
+    expect(backedEstimate("Senior Product Manager", "senior")).toBe("senior");
+    expect(backedEstimate("Product Manager", "junior")).toBe("junior");
+  });
+
+  it("les intermédiaires et les mots vides ne comptent pas dans le marché", () => {
+    expect(isIntermediary("Jobgether")).toBe(true);
+    expect(isSkill("nice to have")).toBe(false);
+    expect(isSkill("roadmap")).toBe(true);
+  });
+});
+
+describe("départements par leur nom", () => {
+  const paris = { places: [{ label: "Paris", kind: "city" as const, country: "FR" }], remoteOk: false };
+  const verdict = (raw: string) => {
+    const p = parseLocation(raw);
+    return zoneVerdict({ places: p.places, remote: p.remote, remote_scope: p.remoteScope }, paris);
+  };
+  it("une petite ville suivie de son département est située", () => {
+    expect(parseLocation("Saint-Nazaire, Loire-Atlantique").places).toEqual([{ region: "PDL", country: "FR" }]);
+    expect(verdict("Saint-Nazaire, Loire-Atlantique")).toBe("out");
+    expect(verdict("France")).toBe("unknown");
+  });
+  it("un nom seul ne devient jamais un département", () => {
+    expect(parseLocation("Vienne").places).toEqual([]);
+  });
+});
+
+describe("une annonce réécrite par deux moteurs", () => {
+  const item = (id: string, title: string, sources = ["jooble"], company = "c1") => ({ id, offer: { title, sources, company: { id: company, name: "Fictive" } } }) as never as { id: string; offer: never };
+  const kept = (items: { id: string }[]) => withoutEngineCopies(items as never[]).map((i) => (i as { id: string }).id);
+  it("garde l'intitulé le plus simple", () => {
+    expect(kept([item("a", "Product Manager Junior (H/F)"), item("b", "Product Manager Junior, Discovery & Impact")])).toEqual(["a"]);
+  });
+  it("garde deux vrais postes, deux entreprises et les pages des employeurs", () => {
+    expect(kept([item("a", "Product Manager"), item("b", "Product Manager Paiement")])).toEqual(["a", "b"]);
+    expect(kept([item("a", "Product Manager Junior"), item("b", "Product Manager Junior Data", ["jooble"], "c2")])).toEqual(["a", "b"]);
+    expect(kept([item("a", "Product Manager Junior", ["lever:x"]), item("b", "Product Manager Junior Data", ["lever:x"])])).toEqual(["a", "b"]);
+  });
+});

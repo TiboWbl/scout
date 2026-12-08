@@ -6,7 +6,7 @@ import { CompanyLogo } from "@/components/company-logo";
 import { tintStyle } from "@/lib/design/color";
 import { CONTRACT_LABELS } from "@/lib/domain/criteria";
 import type { Place } from "@/lib/domain/offer";
-import { freshness, placeLabel } from "@/lib/format";
+import { companyLabel, freshness, placeLabel } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Real offers read by Scout today, in three different jobs: proof that it reads real companies, for
@@ -36,6 +36,9 @@ async function realOffers(): Promise<Real[]> {
   // Recent for real: an evergreen posting re-listed every day is not "new".
   const fresh = (o: Real) => Date.parse(o.published_at ?? o.first_seen_at) > Date.now() - 14 * 86_400_000;
   const rows = ((data ?? []) as unknown as (Real & { sources: string[] })[]).filter((o) => o.sources.some((s) => !["adzuna", "jooble"].includes(s)) && o.title.length < 60 && fresh(o) && !shouting(o.title));
+  // Jobs most visitors could apply to come first: no internship, no senior title.
+  const open = (t: string) => !/\b(stage|stagiaire|intern|internship|alternan\w*|apprenti\w*|senior|sr|staff|lead|principal|head|director|directeur|directrice)\b/i.test(t);
+  rows.sort((a, b) => Number(open(b.title)) - Number(open(a.title)));
   const picked: Real[] = [];
   for (const [, re] of JOBS) {
     const o = rows.find((r) => re.test(r.title) && !picked.some((p) => p.company.name === r.company.name));
@@ -86,7 +89,7 @@ export async function Landing({ notice = null }: { notice?: "error" | "deleted" 
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-display text-[17px] font-bold leading-tight">{o.title}</span>
                       <span className="block truncate text-sm text-muted">
-                        {o.company.name} · publiée {freshness(o.published_at ?? o.first_seen_at)}
+                        {companyLabel(o.company.name)} · publiée {freshness(o.published_at ?? o.first_seen_at)}
                       </span>
                     </span>
                   </div>

@@ -38,8 +38,11 @@ export async function exploreCareers(
     .map((m) => ({ title: String(m.titre).replace(/\s*\(.*?\)\s*/g, " ").replace(/\bjunior\b/gi, "").replace(/\s+/g, " ").trim(), why: plain(m.pourquoi), path: plain(m.chemin), missions: plain(m.missions) }))
     .filter((m, i, all) => m.title && all.findIndex((o) => o.title.toLowerCase() === m.title.toLowerCase()) === i)
     .slice(0, 8);
-  if (ideas.length === 0) return [];
+  return ideas.length ? countIdeas(db, criteria, ideas) : [];
+}
 
+// Each job with its offers online now and those within reach of a beginner, most of them first.
+export async function countIdeas(db: SupabaseClient, criteria: Criteria, ideas: Omit<CareerIdea, "open" | "junior">[]): Promise<CareerIdea[]> {
   // The offers online now, read once: titles and the experience they ask.
   const offers: { title: string; experience_level: string | null; experience_min_years: number | null }[] = [];
   for (let f = 0; ; f += 1000) {

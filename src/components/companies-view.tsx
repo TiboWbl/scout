@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CompanyLogo } from "@/components/company-logo";
 import { Favorites } from "@/components/favorites";
 import { RemoveFavorite } from "@/components/remove-favorite";
-import { withoutEngineCopies } from "@/lib/domain/feed";
+import { isStaleOffer, withoutEngineCopies } from "@/lib/domain/feed";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadFeed } from "@/lib/views/feed";
 
@@ -16,7 +16,7 @@ export async function CompaniesView({ db, userId, base = "", demo = false }: { d
     loadFeed(db, userId),
     db.from("favorite_companies").select("company:companies(id, name, domain, brand, product, ats, careers_platform)").eq("user_id", userId),
   ]);
-  const selection = withoutEngineCopies(feed.items).filter((i) => i.level !== "ecartee" && !i.dismissed);
+  const selection = withoutEngineCopies(feed.items).filter((i) => i.level !== "ecartee" && !i.dismissed && !isStaleOffer(i.offer));
   const count = new Map<string, { total: number; coeur: number }>();
   const known = new Map<string, Company>();
   for (const i of selection) {

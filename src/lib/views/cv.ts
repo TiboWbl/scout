@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { HistoryRow, OfferOption } from "@/app/(app)/cv/cv-check";
 import type { Place } from "@/lib/domain/offer";
-import { placeLabel } from "@/lib/format";
+import { isStaleOffer } from "@/lib/domain/feed";
+import { companyLabel, placeLabel } from "@/lib/format";
 import type { Skill } from "@/lib/scoring/judge";
 import { marketTop } from "@/lib/market/view";
 
@@ -13,7 +14,7 @@ export async function loadCvPage(supabase: SupabaseClient, userId: string): Prom
     supabase.from("applications").select("offer_id").eq("user_id", userId).not("offer_id", "is", null),
     supabase
       .from("offer_scores")
-      .select("level, score_interet, offer:offers(id, title, location_raw, places, archived_at, skills, company:companies(name))")
+      .select("level, score_interet, offer:offers(id, title, location_raw, places, archived_at, published_at, first_seen_at, reposted_at, skills, company:companies(name))")
       .eq("user_id", userId)
       .eq("criteria_version", profile?.criteria_version ?? 0)
       .neq("level", "ecartee")
@@ -24,10 +25,11 @@ export async function loadCvPage(supabase: SupabaseClient, userId: string): Prom
   ]);
   // Every offer of the selection can be compared; those in the tracking come first.
   const tracked = new Set((applications.data ?? []).map((a) => a.offer_id as string));
-  type Row = { level: OfferOption["level"]; offer: { id: string; title: string; location_raw: string | null; places: Place[]; archived_at: string | null; skills: Skill[] | null; company: { name: string } | null } | null };
+  type Row = { level: OfferOption["level"]; offer: { id: string; title: string; location_raw: string | null; places: Place[]; archived_at: string | null; published_at: string | null; first_seen_at: string; reposted_at: string | null; skills: Skill[] | null; company: { name: string } | null } | null };
   const options: OfferOption[] = ((scored.data ?? []) as unknown as Row[])
-    .filter((r) => r.offer && !r.offer.archived_at)
-    .map((r) => ({ id: r.offer!.id, title: r.offer!.title, company: r.offer!.company?.name ?? "", place: placeLabel(r.offer!.places, r.offer!.location_raw), level: r.level, tracked: tracked.has(r.offer!.id) }))
+    // The same offers as Offres: those over 60 days old are hidden there by default.
+    .filter((r) => r.offer && !r.offer.archived_at && (!isStaleOffer(r.offer) || tracked.has(r.offer.id)))
+    .map((r) => ({ id: r.offer!.id, title: r.offer!.title, company: companyLabel(r.offer!.company?.name ?? ""), place: placeLabel(r.offer!.places, r.offer!.location_raw), level: r.level, tracked: tracked.has(r.offer!.id) }))
     .sort((a, b) => Number(b.tracked) - Number(a.tracked));
   return { history: (history.data ?? []) as HistoryRow[], offers: options, marketKeywords: top.map((t) => t.name) };
 }

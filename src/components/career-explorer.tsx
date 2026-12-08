@@ -84,7 +84,7 @@ export function CareerExplorer({
       {ideas && ideas.length === 0 && <p className="mt-4 text-sm text-muted">Aucun métier proposé : dis-en un peu plus sur ce que tu aimes faire.</p>}
       {ideas && ideas.length > 0 && (
         <>
-          {countedAt && !fresh && <p className="mt-5 text-[13px] text-muted">Offres comptées le {new Date(countedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}. Cherche à nouveau pour les chiffres du jour.</p>}
+          {countedAt && !fresh && <p className="mt-5 text-[13px] text-muted">Offres comptées le {new Date(countedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}.{demo ? "" : " Cherche à nouveau pour les chiffres du jour."}</p>}
           <ul className={`${countedAt && !fresh ? "mt-2" : "mt-5"} grid grid-cols-1 gap-3 lg:grid-cols-2`}>
             {ideas.map((idea) => {
               const there = inSearch(idea.title);
@@ -93,7 +93,7 @@ export function CareerExplorer({
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                     <h3 className="font-display text-lg font-bold">{idea.title}</h3>
                     <span className="text-[12.5px] tabular-nums text-muted">
-                      {idea.open === 0 ? "Aucune offre en ce moment" : `${idea.open} offre${idea.open > 1 ? "s" : ""} en ligne${idea.junior ? `, dont ${idea.junior} ouverte${idea.junior > 1 ? "s" : ""} aux débutants` : ""}`}
+                      {idea.open === 0 ? "Aucune offre en ce moment" : `${idea.open} offre${idea.open > 1 ? "s" : ""} en ligne${idea.junior ? `, dont ${idea.junior} accessible${idea.junior > 1 ? "s" : ""} avec 2 ans d'expérience ou moins` : ""}`}
                     </span>
                   </div>
                   {idea.missions && <p className="mt-1.5 text-[14px]">{idea.missions}</p>}
