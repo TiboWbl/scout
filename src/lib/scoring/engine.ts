@@ -23,7 +23,7 @@ export function forStarter(row: Record<string, unknown>, o: { years: number | nu
 // verdict: years gap, senior missions, English, starters. No model call.
 export function rulesRow(
   base: { user_id: string; criteria_version: number },
-  offer: { id: string; title: string; contract: string; experience_min_years: number | null; experience_level: string | null; company_id: string | null; description?: string | null },
+  offer: { id: string; title: string; contract: string; experience_min_years: number | null; experience_level: string | null; company_id: string | null; description?: string | null; product?: string | null },
   facts: StoredFacts,
   o: { favorite: boolean; ctx: RuleContext; outOfZone: boolean; gap: number; inEnglish: boolean },
 ): Record<string, unknown> {
@@ -60,6 +60,7 @@ const TITLE_REASON = "L'intitulé ne correspond à aucun de tes métiers ni de t
 const TITLE_RULES_AT = "2026-11-04T17:49:00Z";
 export const INVENTED_REASON = "L'intitulé ressemble à ton métier, mais l'offre décrit un autre métier.";
 export const EXCERPT_REASON = "Annonce incomplète : Scout n'a pu en lire qu'un extrait, il ne juge pas une offre sans l'avoir lue en entier.";
+import { precisePlaces } from "@/lib/domain/geo";
 import { MIN_INTERVAL_MS } from "@/lib/llm";
 import { detectContract } from "@/lib/domain/signals";
 import { isEnglishPosting, missingLanguage, requiresNativeEnglish, speaksNativeEnglish } from "@/lib/domain/languages";
@@ -138,7 +139,7 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
   if (version > 1) await db.from("offer_scores").delete().eq("user_id", userId).lt("criteria_version", version - 1);
   // Only what is left to sort travels: reading the whole stock at each call cost gigabytes a month.
   type Unsorted = Omit<LightOffer, "company"> & { company_name: string | null };
-  const light = (o: Unsorted): LightOffer => ({ ...o, company: { name: o.company_name ?? "" } });
+  const light = (o: Unsorted): LightOffer => ({ ...o, places: precisePlaces(o.places, o.location_raw), company: { name: o.company_name ?? "" } });
   const unscored = (await pages<Unsorted>((f, t) => db.rpc("unscored_offers", { p_user: userId, p_version: version }).range(f, t) as unknown as PromiseLike<{ data: Unsorted[] | null; error: unknown }>)).map(light);
   // V.I.E. judged under earlier rules (read as "level V", a title far from the role, another job judged
   // without the person's education) are read again for someone who seeks one.
@@ -280,10 +281,10 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
   // Read the full posting behind search-engine excerpts first: judging 500 characters misleads. (In rules
   // mode, the reading of facts did it already.)
   if (service && !rulesMode) await completeOffers(service, toLoad);
-  const fresh = new Map<string, { description: string | null; experience_min_years: number | null; experience_level: LightOffer["experience_level"]; contract: string; archived_at: string | null; sources: string[]; seniority_estimate: string | null }>();
+  const fresh = new Map<string, { description: string | null; experience_min_years: number | null; experience_level: LightOffer["experience_level"]; contract: string; archived_at: string | null; sources: string[]; seniority_estimate: string | null; company: { product: string | null } | null }>();
   for (let i = 0; i < toLoad.length; i += 100) {
-    const { data } = await db.from("offers").select("id, description, experience_min_years, experience_level, contract, archived_at, sources, seniority_estimate").in("id", toLoad.slice(i, i + 100));
-    for (const d of data ?? []) fresh.set(d.id, d);
+    const { data } = await db.from("offers").select("id, description, experience_min_years, experience_level, contract, archived_at, sources, seniority_estimate, company:companies(product)").in("id", toLoad.slice(i, i + 100));
+    for (const d of data ?? []) fresh.set(d.id, d as unknown as NonNullable<ReturnType<typeof fresh.get>>);
   }
   const spoken = [...criteria.languages, ...(cv?.languages ?? [])];
   const inEnglish = new Set<string>();
@@ -367,7 +368,7 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
     const unread = candidates.filter((c) => !factsById.has(c.offer.id)).length;
     for (let i = candidates.length - 1; i >= 0; i--) if (!factsById.has(candidates[i].offer.id)) candidates.splice(i, 1);
     const ctx = ruleContext(criteria, cv, experienceYears, roleFamily([...factsById.values()], criteria));
-    const rows = candidates.map((c) => rulesRow(base, { ...c.offer, description: descriptions.get(c.offer.id) ?? null }, factsById.get(c.offer.id)!, { favorite: favoriteIds.has(c.offer.company_id), ctx, outOfZone: c.outOfZone, gap: c.gap, inEnglish: inEnglish.has(c.offer.id) }));
+    const rows = candidates.map((c) => rulesRow(base, { ...c.offer, description: descriptions.get(c.offer.id) ?? null, product: fresh.get(c.offer.id)?.company?.product ?? null }, factsById.get(c.offer.id)!, { favorite: favoriteIds.has(c.offer.company_id), ctx, outOfZone: c.outOfZone, gap: c.gap, inEnglish: inEnglish.has(c.offer.id) }));
     for (let i = 0; i < rows.length; i += 500) {
       const { error: e } = await db.from("offer_scores").upsert(rows.slice(i, i + 500));
       if (e) throw e;

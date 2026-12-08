@@ -74,6 +74,10 @@ export function missingMust(musts: StoredFacts["musts"], cv: CvSummary | null): 
   return null;
 }
 
+// A small model files a sweets maker under "commerce": what the company makes, written in its own line, wins.
+const MAKES_FOOD = /^(fabri|produc|marque)[^.]*\b(confiserie|chewing|bonbon|chocolat|biscuit|boisson|produits? (alimentaire|laitier)|epicerie)/;
+export const sectorOf = (f: Pick<StoredFacts, "sector">, product?: string | null) => (product && MAKES_FOOD.test(fold(product)) ? "alimentation" : (f.sector ?? "autre"));
+
 export type RuleContext = { criteria: Criteria; cv: CvSummary | null; experienceYears: number | null; family: Family | null; priority: Set<string>; accepted: Set<string>; avoided: Set<string> };
 
 export function ruleContext(criteria: Criteria, cv: CvSummary | null, experienceYears: number | null, family: Family | null): RuleContext {
@@ -82,7 +86,7 @@ export function ruleContext(criteria: Criteria, cv: CvSummary | null, experience
 
 // `description`: the posting's text, which may say the rest of a title named in part ("Monteur & créateur
 // de contenus" in a posting about video editing).
-export function ruleJudgement(offer: { title: string; experience_min_years: number | null; experience_level: string | null; description?: string | null }, f: StoredFacts, favorite: boolean, ctx: RuleContext): Judgement {
+export function ruleJudgement(offer: { title: string; experience_min_years: number | null; experience_level: string | null; description?: string | null; product?: string | null }, f: StoredFacts, favorite: boolean, ctx: RuleContext): Judgement {
   const { criteria, experienceYears: years } = ctx;
   const bridges = { ...criteria, targetRoles: criteria.bridgeRoles, titleVariants: [] };
   const job = f.job ?? "";
@@ -109,7 +113,7 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
   const match: "metier_vise" | "passerelle" | "autre" = jobNames || (titleNames && (!otherFamily || shortened)) ? "metier_vise" : bridge ? "passerelle" : "autre";
   const trap = titleNames && !jobNames && !shortened && otherFamily && job ? `L'intitulé ressemble à ton métier, mais les missions sont celles d'un autre métier : ${job}.` : null;
 
-  const code = f.sector ?? "autre";
+  const code = sectorOf(f, offer.product);
   const sector = ctx.avoided.has(code) ? "a_eviter" : ctx.priority.has(code) ? "prioritaire" : ctx.accepted.has(code) ? "accepte" : ctx.priority.size + ctx.accepted.size === 0 ? "accepte" : "autre";
   // A favourite company never makes another job a way in: the family read by a small model is not reliable
   // enough ("Médecin du travail" read as "produit"). The title or the real job must name the role or a bridge.

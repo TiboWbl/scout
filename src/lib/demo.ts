@@ -9,7 +9,7 @@ const DEMO_EMAIL = "camille.demo@scout.invalid";
 
 export const DEMO_CRITERIA = Criteria.parse({
   targetRoles: ["Product Manager", "Product Owner", "Chef de projet digital"],
-  titleVariants: ["Junior Product Manager", "Associate Product Manager", "Chef de produit digital", "PO"],
+  titleVariants: ["Junior Product Manager", "Product Owner junior", "Associate Product Manager", "Chef de produit digital", "PO"],
   bridgeRoles: ["Product Analyst", "UX Researcher"],
   sectorsPriority: ["Santé", "Mobilité", "Éducation"],
   // Digital products only: in food or fashion, "Product Manager" mostly names a brand marketing job.
@@ -162,14 +162,21 @@ Anglais : courant (C1)`;
 // What the demo shows beyond the sort: a CV analysis, an application kit and an interview preparation,
 // written by the same code as for anyone. Prepared once (the CV) or after each daily rebuild.
 export async function seedDemoExtras(db: SupabaseClient, userId: string) {
-  const { getLlm } = await import("@/lib/llm");
+  const { getLlm, LlmUnavailableError } = await import("@/lib/llm");
   const { scoreCv } = await import("@/lib/cv/ats");
   const { KEYWORDS_SYSTEM, readAsRecruiter, strings } = await import("@/lib/cv/recruiter");
   const { cvSkillsFrom, inCvCheck } = await import("@/lib/views/skills");
   const { marketForCv } = await import("@/lib/market/view");
   const { redactPersonalData } = await import("@/lib/privacy/redact");
   const { writeKit, writePrep } = await import("@/lib/prep");
-  const llm = getLlm();
+  // Without a model, what needs none (CV score, careers, market card) is still refreshed; the texts wait.
+  let available: ReturnType<typeof getLlm> | null = null;
+  try {
+    available = getLlm();
+  } catch (error) {
+    if (!(error instanceof LlmUnavailableError)) throw error;
+  }
+  const llm = available ?? { name: "none", json: () => Promise.reject(new LlmUnavailableError("no provider configured")) };
   const done: string[] = [];
   const { data: profile } = await db.from("profiles").select("criteria, criteria_version, cv_summary").eq("id", userId).single();
 
@@ -192,7 +199,7 @@ export async function seedDemoExtras(db: SupabaseClient, userId: string) {
       const { recruiter, suggestions } = await readAsRecruiter(llm, { text: DEMO_CV_TEXT, redacted: redactPersonalData(DEMO_CV_TEXT, ["Camille", "Exemple"]), roles, experienceYears: DEMO_CRITERIA.experienceYears, keywords, offer: null });
       await db.from("cv_analyses").insert({ user_id: userId, filename: "CV Camille Exemple - Product Manager.pdf", ...scored, suggestions, comparison: null, recruiter });
     }
-  const { data: asked } = await db.from("offer_scores").select("offer:offers(skills)").eq("user_id", userId).in("scored_by", ["llm", "rules"]).limit(1500);
+    const { data: asked } = await db.from("offer_scores").select("offer:offers(skills)").eq("user_id", userId).in("scored_by", ["llm", "rules"]).limit(1500);
     const names = ((asked ?? []) as unknown as { offer: { skills: { name: string }[] | null } | null }[]).flatMap((r) => (r.offer?.skills ?? []).map((s) => s.name));
     await db.from("profiles").update({ cv_skills: cvSkillsFrom(DEMO_CV_TEXT, [...names, ...top.map((t) => t.name)]) }).eq("id", userId);
     done.push("analyse de CV");
@@ -207,6 +214,16 @@ export async function seedDemoExtras(db: SupabaseClient, userId: string) {
     done.push("métiers");
   }
 
+  // A shared market card, as Camille would share it: refreshed each day from her latest market.
+  const { data: snap } = await db.from("market_snapshots").select("data").eq("profile_id", userId).eq("role", "").order("day", { ascending: false }).limit(1).maybeSingle();
+  const { data: card } = await db.from("market_cards").select("id, created_at").eq("profile_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (snap?.data && (!card || Date.now() - Date.parse(card.created_at) > 20 * 3600_000)) {
+    const m = snap.data as { mine: number; skills: Record<string, unknown>[] };
+    await db.from("market_cards").insert({ profile_id: userId, data: { ...m, mine: 0, skills: m.skills.map((x) => ({ ...x, inCv: false, mine: 0 })) } });
+    done.push("carte du marché");
+  }
+
+  if (!available) return done;
   const { data: apps } = await db.from("applications").select("id, stage, title, company, offer_id, prep").eq("user_id", userId);
   const toApply = (apps ?? []).find((a) => a.stage === "a_postuler" && a.offer_id);
   if (toApply) {
@@ -228,14 +245,6 @@ export async function seedDemoExtras(db: SupabaseClient, userId: string) {
       await db.from("applications").update({ prep }).eq("id", interview.id);
       done.push("préparation d'entretien");
     }
-  }
-  // A shared market card, as Camille would share it: refreshed each day from her latest market.
-  const { data: snap } = await db.from("market_snapshots").select("data").eq("profile_id", userId).eq("role", "").order("day", { ascending: false }).limit(1).maybeSingle();
-  const { data: card } = await db.from("market_cards").select("id, created_at").eq("profile_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (snap?.data && (!card || Date.now() - Date.parse(card.created_at) > 20 * 3600_000)) {
-    const m = snap.data as { mine: number; skills: Record<string, unknown>[] };
-    await db.from("market_cards").insert({ profile_id: userId, data: { ...m, mine: 0, skills: m.skills.map((x) => ({ ...x, inCv: false, mine: 0 })) } });
-    done.push("carte du marché");
   }
   return done;
 }

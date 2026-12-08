@@ -174,7 +174,9 @@ export function experienceText(min: number | null, max: number | null, level: Ex
 // A small model reads "senior" too readily: without a senior title to back it, the missions count as
 // confirmed, in the sort as on screen.
 const SENIOR_TITLE = /\b(senior|sr|lead|head|principal|staff|director|directeur|directrice|chief|vp|manager of)\b/i;
-export const backedEstimate = <T extends string | null | undefined>(title: string, estimate: T): T | "confirme" => (estimate === "senior" && !SENIOR_TITLE.test(title) ? "confirme" : estimate);
+// And a title that says "junior" wins over any estimate: a card never says "confirmé" under a junior title.
+const JUNIOR_WORD = /\b(junior|jr)\b/i;
+export const backedEstimate = <T extends string | null | undefined>(title: string, estimate: T): T | "confirme" | "junior" => (estimate && JUNIOR_WORD.test(title) ? "junior" : estimate === "senior" && !SENIOR_TITLE.test(title) ? "confirme" : estimate);
 
 // Minimum experience an intitulé implies, used only as a coarse, safe gate.
 export function titleSeniorityYears(title: string): number {

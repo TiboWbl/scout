@@ -24,5 +24,5 @@ if (companies?.length) await db.from("favorite_companies").insert(companies.map(
 
 const applications = await seedDemoApplications(db, id);
 // The CV analysis, the application kit and the interview preparation, shown as examples.
-const extras = await seedDemoExtras(db, id).catch(() => []);
+const extras = await seedDemoExtras(db, id).catch((e) => [`compléments interrompus (${e instanceof Error ? e.name : "erreur"})`]);
 console.log(`démo prête : ${companies?.length ?? 0} favorites, ${applications} candidatures fictives${extras.length ? `, ${extras.join(", ")}` : ""}`);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withoutEngineCopies } from "@/lib/domain/feed";
-import { parseLocation, zoneVerdict } from "@/lib/domain/geo";
+import { parseLocation, precisePlaces, zoneVerdict } from "@/lib/domain/geo";
 import { backedEstimate } from "@/lib/domain/signals";
 import { companyLabel, placeLabel } from "@/lib/format";
 import { isIntermediary } from "@/lib/market/compute";
@@ -24,6 +24,8 @@ describe("ce que la personne lit", () => {
     expect(backedEstimate("Product Manager", "senior")).toBe("confirme");
     expect(backedEstimate("Senior Product Manager", "senior")).toBe("senior");
     expect(backedEstimate("Product Manager", "junior")).toBe("junior");
+    expect(backedEstimate("Junior Product Manager", "confirme")).toBe("junior");
+    expect(backedEstimate("Junior Product Manager", null)).toBe(null);
   });
 
   it("les intermédiaires et les mots vides ne comptent pas dans le marché", () => {
@@ -42,6 +44,11 @@ describe("départements par leur nom", () => {
   it("une petite ville suivie de son département est située", () => {
     expect(parseLocation("Saint-Nazaire, Loire-Atlantique").places).toEqual([{ region: "PDL", country: "FR" }]);
     expect(verdict("Saint-Nazaire, Loire-Atlantique")).toBe("out");
+    expect(precisePlaces([{ country: "FR" }], "Saint-Nazaire, Loire-Atlantique")).toEqual([{ region: "PDL", country: "FR" }]);
+    expect(precisePlaces([{ city: "Paris", country: "FR" }], "Lyon")).toEqual([{ city: "Paris", country: "FR" }]);
+    // Full remote refused: "Remote, France" has no office in the zone; a Paris office still counts.
+    expect(verdict("Remote - France")).toBe("out");
+    expect(verdict("Remote - Paris")).toBe("in");
     expect(verdict("France")).toBe("unknown");
   });
   it("un nom seul ne devient jamais un département", () => {

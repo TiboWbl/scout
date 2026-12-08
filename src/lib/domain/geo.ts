@@ -231,6 +231,13 @@ export function parseLocation(raw: string | null | undefined, context = ""): Par
   return { places, remote, remoteScope };
 }
 
+// An offer stored as "France" before a place rule existed is read again from its own words.
+export function precisePlaces(places: Place[], raw: string | null | undefined): Place[] {
+  if (!raw || places.some((p) => p.city || p.region)) return places;
+  const read = parseLocation(raw).places;
+  return read.some((p) => p.city || p.region) ? read : places;
+}
+
 export type ZoneVerdict = "in" | "out" | "unknown";
 
 function placeMatches(offerPlace: Place, zonePlace: ZonePlace) {
@@ -265,6 +272,8 @@ export function zoneVerdict(
 
   const known = offer.places.filter((p) => p.country);
   if (known.length === 0) return "unknown";
+  // Fully remote and placed only by country, for someone who does not want full remote: no office to go to.
+  if (offer.remote === "remote" && !zone.remoteOk && known.every((p) => !p.city && !p.region) && zone.places.every((z) => z.kind !== "country")) return "out";
   // "France" alone (search engines often say no more): maybe in the zone, the posting will tell.
   if (known.every((p) => !p.city && !p.region) && known.some((p) => zoneCountries.has(p.country!))) return "unknown";
   return "out";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Criteria, CvSummary } from "@/lib/domain/criteria";
 import { DEMO_CRITERIA } from "@/lib/demo";
 import { isStaleOffer } from "@/lib/domain/feed";
-import { roleFamily, ruleContext, ruleJudgement, sectorCodes, type StoredFacts } from "@/lib/scoring/rules";
+import { roleFamily, ruleContext, ruleJudgement, sectorCodes, sectorOf, type StoredFacts } from "@/lib/scoring/rules";
 
 // Fictional profiles and offers: the traps the model used to catch, caught now by rules on read facts.
 const pm = Criteria.parse({ targetRoles: ["Product Manager"], bridgeRoles: ["Product Owner"], sectorsPriority: ["Santé"], sectorsAvoid: ["Paris sportifs"], experienceYears: 1 });
@@ -12,6 +12,10 @@ const offer = (title: string) => ({ title, experience_min_years: null, experienc
 const ctx = ruleContext(pm, cv, 1, "produit");
 
 describe("tri par règles", () => {
+  it("ce que fabrique l'entreprise l'emporte sur un secteur mal lu", () => {
+    expect(sectorOf({ sector: "commerce_ecommerce" }, "Fabrication et distribution de confiserie grand public")).toBe("alimentation");
+    expect(sectorOf({ sector: "logiciel_saas" }, "Logiciel de caisse pour les boutiques de chocolat")).toBe("logiciel_saas");
+  });
   it("le métier visé, ouvert aux débutants, dans un secteur prioritaire : coup de cœur", () => {
     const j = ruleJudgement(offer("Product Manager H/F"), facts({ sector: "sante" }), false, ctx);
     expect(j.level).toBe("coeur");
