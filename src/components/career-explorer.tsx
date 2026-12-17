@@ -62,7 +62,7 @@ export function CareerExplorer({
   return (
     <section className="rounded-[22px] border border-line bg-surface p-5 md:p-6">
       <h2 className="font-display text-xl font-bold tracking-tight">{page ? "Ce que tu aimes, ce que tu veux faire" : "Explorer d'autres métiers"}</h2>
-      <p className="mt-1 max-w-[70ch] text-sm text-muted">
+      <p className="mt-1 text-sm text-muted">
         {page
           ? "Ce qui te plaît dans le travail, ce que tu as aimé faire, ce que tu vises plus tard. Scout te propose des métiers proches, dont certains que tu ne connais peut-être pas, et compte les offres ouvertes aux débutants en ce moment."
           : "Dis ce que tu aimes et ce que tu veux faire. Scout te propose des métiers proches, avec les offres ouvertes en ce moment, et d'abord celles ouvertes aux débutants."}

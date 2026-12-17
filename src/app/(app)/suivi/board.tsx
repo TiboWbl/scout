@@ -96,7 +96,7 @@ export function Board({ items: initial, demo = false, base = "", addUrl = null }
         </button>
       </div>
       {demoNote && (
-        <p role="status" className="mt-4 max-w-2xl rounded-2xl bg-violet-soft px-4 py-3 text-sm text-violet-ink">
+        <p role="status" className="mt-4 rounded-2xl bg-violet-soft px-4 py-3 text-sm text-violet-ink">
           Désactivé en démo. Dans ton compte, tu colles l&apos;adresse d&apos;une offre vue sur WTTJ ou LinkedIn : Scout la lit, te dit s&apos;il la connaissait déjà, la juge pour ton profil et l&apos;ajoute ici.
         </p>
       )}

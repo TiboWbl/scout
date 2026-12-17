@@ -70,7 +70,7 @@ export function CvCheck({ history, offers, initialOfferId, demo = false, marketK
   return (
     <div className="px-1 pb-16 pt-3 md:px-2">
       <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Mon CV</h1>
-      <p className="mt-2 max-w-2xl text-[15px] text-muted">
+      <p className="mt-2 text-[15px] text-muted">
         Le test ATS vérifie qu&apos;un logiciel de recrutement lit bien ton CV. La lecture recruteur dit ce qui convainc et ce qui manque.
       </p>
 
@@ -188,9 +188,9 @@ export function Results({ analysis, pdfUrl, marketKeywords = [] }: { analysis: A
         return (
           <section className="rounded-[22px] border border-line bg-surface p-5 md:p-6">
             <h2 className="font-display text-xl font-bold">En bref</h2>
-            <p className="mt-2 max-w-[72ch] text-[15px] leading-relaxed">{verdict}</p>
+            <p className="mt-2 text-[15px] leading-relaxed">{verdict}</p>
             {recruiter?.avis && (
-              <p className="mt-2 max-w-[72ch] text-[15px] leading-relaxed">
+              <p className="mt-2 text-[15px] leading-relaxed">
                 <span className="font-semibold">Lu par un recruteur : </span>
                 {recruiter.avis}
               </p>
