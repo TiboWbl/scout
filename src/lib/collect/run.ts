@@ -88,6 +88,7 @@ export async function runCollection(db: SupabaseClient, { log = () => {}, budget
     const merged = await mergeEngineCopies(db).catch(() => null);
     if (merged) log(`copies de moteurs fusionnées : ${merged}`);
     await archiveStaleEngineOffers(db);
+    await archiveUnseenBoardOffers(db);
     await purgeOldDescriptions(db);
   }
   return reports;
@@ -361,6 +362,22 @@ async function archiveStaleEngineOffers(db: SupabaseClient) {
   const cutoff = new Date(Date.now() - ENGINE_STALE_DAYS * 86_400_000).toISOString();
   // Only offers known from engines alone: a career page lists its offers, so its own archiving is exact.
   await db.from("offers").update({ archived_at: new Date().toISOString() }).is("archived_at", null).lt("last_seen_at", cutoff).containedBy("sources", ENGINE_SOURCES);
+}
+
+// A career page lists every open position, so its offers are archived when it stops listing them.
+// A page Scout can no longer read (gone from the rotation after 404s, or refusing automated reads, as
+// Workday has since 15 November 2026) archives nothing: its offers stayed shown for weeks without
+// anyone knowing they were still open. Not seen for a week, they are archived. Offers added by hand
+// stay, and so do those from engines, which have their own rule.
+const BOARD_STALE_DAYS = 7;
+async function archiveUnseenBoardOffers(db: SupabaseClient) {
+  const cutoff = new Date(Date.now() - BOARD_STALE_DAYS * 86_400_000).toISOString();
+  await db
+    .from("offers")
+    .update({ archived_at: new Date().toISOString() })
+    .is("archived_at", null)
+    .lt("last_seen_at", cutoff)
+    .not("sources", "ov", `{${[...ENGINE_SOURCES, "manual"].join(",")}}`);
 }
 
 async function purgeOldDescriptions(db: SupabaseClient) {

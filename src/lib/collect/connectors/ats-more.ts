@@ -43,9 +43,13 @@ type SrPosting = {
   typeOfEmployment?: { id?: string };
 };
 const SR_EMPLOYMENT: Record<string, string> = { permanent: "permanent", "full-time": "permanent", intern: "internship", contract: "contractor", temporary: "fixed-term" };
-const SR_DETAILS_PER_BOARD = 80;
+// Each posting's text costs one request. Big boards (Accor, Alten, Sopra Steria) list hundreds of
+// postings in the zone: the cap used to take the first 80 in list order, so a posting someone looks
+// for could be left out, and the next run archived what fell past the cap (1 300 offers in two days,
+// constat du 17 décembre 2026). Postings a search could use come first; the others are not kept.
+const SR_DETAILS_PER_BOARD = 150;
 
-export async function smartrecruiters(board: BoardRef, keep?: Keep): Promise<NormalizedOffer[]> {
+export async function smartrecruiters(board: BoardRef, keep?: Keep, wanted?: Wanted): Promise<NormalizedOffer[]> {
   const postings: SrPosting[] = [];
   for (let offset = 0; offset < 1000; offset += 100) {
     const data = (await (await get(`https://api.smartrecruiters.com/v1/companies/${board.token}/postings?limit=100&offset=${offset}`)).json()) as { content?: SrPosting[]; totalFound?: number };
@@ -53,7 +57,7 @@ export async function smartrecruiters(board: BoardRef, keep?: Keep): Promise<Nor
     if (!data.content || data.content.length < 100) break;
   }
   const out: NormalizedOffer[] = [];
-  for (const p of postings) {
+  for (const p of wanted ? postings.filter((q) => wanted(q.name)) : postings) {
     const raw = p.location?.fullLocation ?? [p.location?.city, p.location?.country?.toUpperCase()].filter(Boolean).join(", ");
     const loc = parseLocation(raw, p.name);
     loc.remote = remoteFrom(p.location?.remote, p.location?.hybrid, loc.remote);
