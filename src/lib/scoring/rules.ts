@@ -62,11 +62,14 @@ export function roleFamily(facts: StoredFacts[], criteria: Criteria): Family | n
 // A must-have the CV does not show: a diploma, a certification or an experience in a field, whose
 // distinctive words appear nowhere in the CV. Languages have their own gate; skills are not musts.
 const COMMON = new Set(["experience", "experiences", "minimum", "annee", "annees", "diplome", "diplomee", "niveau", "obligatoire", "indispensable", "exige", "exigee", "requis", "requise", "imperatif", "imperative", "souhaite", "dans", "avec", "pour", "sans", "une", "des", "les", "votre", "vous", "etre", "avoir", "ayant", "domaine", "secteur", "similaire", "poste", "titulaire", "formation", "type", "bac", "ecole", "master", "licence", "superieur", "superieure", "equivalent", "reussie", "significative", "solide", "premiere", "professionnelle", "minimum"]);
+const EQUIVALENT = /\b(ou|or) (equivalent|similaire|similar|comparable)|\bequivalent\b.*\b(accepte|bienvenu)/;
 export function missingMust(musts: StoredFacts["musts"], cv: CvSummary | null): string | null {
   if (!cv) return null;
   const text = fold([...cv.education, ...cv.roles, ...cv.skills, ...cv.highlights].join(" "));
   for (const m of musts) {
     if (!["diplome", "certification", "experience"].includes(m.kind)) continue;
+    // "École d'ingénieur ou équivalent": the posting itself accepts another path, nothing is missing.
+    if (EQUIVALENT.test(fold(m.quote))) continue;
     const words = fold(m.quote).split(/[^a-z0-9+#]+/).filter((w) => w.length >= 4 && !COMMON.has(w) && !/^\d+$/.test(w));
     if (words.length === 0) continue;
     if (!words.some((w) => text.includes(w.replace(/s$/, "")))) return m.quote;

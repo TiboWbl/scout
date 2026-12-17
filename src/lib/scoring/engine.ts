@@ -61,7 +61,7 @@ const TITLE_RULES_AT = "2026-11-04T17:49:00Z";
 // When the sort's rules (lib/scoring/rules) last changed: verdicts given before are given again, rules
 // being instant and free. Without it, a fixed rule only reached offers sorted after the fix ("Médecin du
 // travail" kept as a way in at a favourite company). Move it forward with every change of the rules.
-export const SORT_RULES_AT = "2026-12-17T09:48:00Z";
+export const SORT_RULES_AT = "2026-12-17T12:12:00Z";
 export const INVENTED_REASON = "L'intitulé ressemble à ton métier, mais l'offre décrit un autre métier.";
 export const EXCERPT_REASON = "Annonce incomplète : Scout n'a pu en lire qu'un extrait, il ne juge pas une offre sans l'avoir lue en entier.";
 import { precisePlaces } from "@/lib/domain/geo";

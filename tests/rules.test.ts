@@ -43,6 +43,12 @@ describe("tri par règles", () => {
     expect(j.level).toBe("tremplin");
     expect(j.watch[0]).toMatch(/infirmier/);
   });
+  it("un diplôme « ou équivalent » ne bloque rien : l'offre accepte un autre parcours", () => {
+    const j = ruleJudgement(offer("Product Manager"), facts({ sector: "sante", musts: [{ quote: "Tu es diplômé d'une école de commerce ou équivalent", kind: "diplome" }] }), false, ctx);
+    expect(j.level).toBe("coeur");
+    expect(j.watch).toEqual([]);
+    expect(ruleJudgement(offer("Product Manager"), facts({ sector: "sante", musts: [{ quote: "Master's degree in Business or equivalent experience", kind: "diplome" }] }), false, ctx).level).toBe("coeur");
+  });
   it("un diplôme que le CV montre ne bloque rien", () => {
     expect(ruleJudgement(offer("Product Manager"), facts({ sector: "sante", musts: [{ quote: "Diplôme d'ingénieur exigé", kind: "diplome" }] }), false, ctx).level).toBe("coeur");
   });
