@@ -57,6 +57,14 @@ export default function PrivacyPage() {
         </section>
 
         <section>
+          <h2>Qui fait Scout</h2>
+          <p className="mt-2">
+            Scout est conçu et édité par{" "}
+            <a href="https://portfolio-tibow.vercel.app/" className="font-medium underline underline-offset-4">Thibaut Weibel</a>, à Paris.
+          </p>
+        </section>
+
+        <section>
           <h2>Tes droits</h2>
           <p className="mt-2">
             Tu peux accéder à tes données, les rectifier ou les effacer, et t&apos;opposer à leur traitement (règlement européen sur la protection des données).

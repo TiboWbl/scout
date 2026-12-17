@@ -15,6 +15,9 @@ export const metadata: Metadata = {
   title: { default: "Scout", template: "%s" },
   description: "Les offres lues à la source, sur les sites carrière et les API publiques, triées et expliquées pour toi, avec ce que ton marché demande vraiment, compté offre par offre.",
   // Google Search Console proof of ownership, needed for the brand verification of the Google sign-in screen.
+  // Who built it, for search engines: a search for my name can surface Scout too.
+  authors: [{ name: "Thibaut Weibel", url: "https://portfolio-tibow.vercel.app/" }],
+  creator: "Thibaut Weibel",
   ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
 

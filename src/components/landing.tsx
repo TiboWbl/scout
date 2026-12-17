@@ -114,6 +114,21 @@ export async function Landing({ notice = null }: { notice?: "error" | "deleted" 
           </div>
         )}
       </section>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "WebApplication",
+            name: "Scout",
+            applicationCategory: "BusinessApplication",
+            operatingSystem: "Web",
+            inLanguage: "fr",
+            offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
+            creator: { "@type": "Person", name: "Thibaut Weibel", url: "https://portfolio-tibow.vercel.app/" },
+          }),
+        }}
+      />
     </main>
   );
 }
