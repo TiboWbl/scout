@@ -60,7 +60,7 @@ export default function PrivacyPage() {
           <h2>Qui fait Scout</h2>
           <p className="mt-2">
             Scout est conçu et édité par{" "}
-            <a href="https://portfolio-tibow.vercel.app/" className="font-medium underline underline-offset-4">Thibaut Weibel</a>, à Paris.
+            <a href="https://portfolio-tibow.vercel.app/" className="font-medium underline underline-offset-4">Thibaut Weibel</a>.
           </p>
         </section>
 
