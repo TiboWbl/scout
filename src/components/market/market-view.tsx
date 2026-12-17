@@ -6,6 +6,7 @@ import { job, otherRoles } from "@/lib/market/store";
 import { marketPage } from "@/lib/market/view";
 import { CompaniesBlock, ExperienceBlock, SalaryBlock } from "./blocks";
 import { MarketSkills } from "./skills";
+import { MarketTabs } from "./market-tabs";
 
 // Below this, one offer moves a share by a point or more: counts are shown beside the shares.
 const SMALL_MARKET = 100;
@@ -33,40 +34,24 @@ export async function MarketView({ db, userId, base = "", metier }: { db: Supaba
   const first = role ? job(sought?.targetRoles[0] ?? "") || m.role : m.role;
   return (
     <div className="px-1 pb-16 pt-3 md:px-2">
-      {others.length > 0 && (
-        <nav aria-label="Tes métiers visés" className="mb-4 inline-flex flex-wrap gap-y-1 rounded-xl border border-line bg-surface p-1">
-          {[first, ...others].map((r, i) => {
-            const on = i === 0 ? role === "" : role === r;
-            return (
-              <Link
-                key={r}
-                href={i === 0 ? `${base}/marche` : `${base}/marche?metier=${encodeURIComponent(r)}`}
-                aria-current={on ? "page" : undefined}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${on ? "bg-button text-button-ink" : "text-muted hover:text-ink"}`}
-              >
-                {r}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
+      <MarketTabs roles={[first, ...others]} current={role} base={base} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Ton marché : {m.role}</h1>
-          <p className="mt-2 max-w-[68ch] text-[15px] text-muted">
+          <p className="mt-2 text-[15px] text-muted">
             Les offres dont l&apos;intitulé nomme {m.role} (junior, senior ou sans niveau), en France, tous contrats confondus, et aucun autre métier :{" "}
             <span className="font-semibold text-ink">{m.total.toLocaleString("fr-FR")} en ligne</span>, dont {m.newThisWeek} publiées cette semaine.
           </p>
           {m.total < SMALL_MARKET && (
-            <p className="mt-2 max-w-3xl rounded-xl bg-pill-solid px-3.5 py-2.5 text-[14px]">
+            <p className="mt-2 rounded-xl bg-pill-solid px-3.5 py-2.5 text-[14px]">
               Un petit marché : chaque offre pèse {Math.max(1, Math.round(100 / Math.max(1, m.total)))} % ou plus. Les tendances fortes sont fiables, les petits écarts beaucoup moins : le nombre d&apos;offres est indiqué à côté de chaque part.
             </p>
           )}
           {m.total > 0 && m.experience.juniorLabeled / m.total < 0.15 && (
-            <p className="mt-2 max-w-3xl text-[14px] text-muted">
+            <p className="mt-2 text-[14px] text-muted">
               Seulement {m.experience.juniorLabeled} offre{m.experience.juniorLabeled > 1 ? "s" : ""} sur {m.total} affiche{m.experience.juniorLabeled > 1 ? "nt" : ""} « junior » dans l&apos;intitulé. Un métier voisin recrute peut-être davantage de débutants :{" "}
               <Link href={`${base}/metiers`} className="font-medium text-ink underline underline-offset-2">
-                trouver ton métier
+                explorer d&apos;autres métiers
               </Link>
               .
             </p>
@@ -80,7 +65,7 @@ export async function MarketView({ db, userId, base = "", metier }: { db: Supaba
         ) : (
           <section className="mt-8 rounded-[22px] border border-line bg-surface p-5 md:p-7">
             <h2 className="font-display text-2xl font-bold">Ton CV face au marché</h2>
-            <p className="mt-1 max-w-2xl text-[15px] text-muted">
+            <p className="mt-1 text-[15px] text-muted">
               Pour savoir lesquelles des {insights.coverage.of} compétences les plus demandées ton CV cite déjà, analyse-le : Scout y relève chaque compétence mot pour mot.
             </p>
             <Link href={`${base}/cv`} className="btn-soft mt-4 inline-flex">

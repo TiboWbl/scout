@@ -13,7 +13,8 @@ function Pending() {
 }
 
 // `badge`: something waiting there (a follow-up to send, an interview coming).
-type Item = { href: string; label: string; badge?: number };
+// `also`: other pages that belong to the item (Mon marché's "Explorer d'autres métiers").
+type Item = { href: string; label: string; badge?: number; also?: string[] };
 
 // The sidebar on a computer; on a phone, a slim top bar with the account and a menu button that
 // opens the pages. `footer` replaces the account menu (the public demo has no account).
@@ -77,7 +78,7 @@ export function Rail({ items, firstName, avatarUrl, isAdmin, home = "/", footer 
       </div>
       <nav id="rail-nav" className={`flex-col gap-1 pb-1 pt-2 md:flex md:pb-0 md:pt-0 ${menuOpen ? "flex" : "hidden"}`}>
         {items.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = [item.href, ...(item.also ?? [])].some((h) => pathname === h || pathname.startsWith(`${h}/`));
           return (
             <Link
               key={item.href}

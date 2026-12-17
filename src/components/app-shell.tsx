@@ -4,8 +4,8 @@ import type { SessionUser } from "@/lib/supabase/server";
 
 const ITEMS = [
   { href: "/offres", label: "Offres" },
-  { href: "/marche", label: "Mon marché" },
-  { href: "/metiers", label: "Métiers" },
+  // "Explorer d'autres métiers" is a tab of Mon marché.
+  { href: "/marche", label: "Mon marché", also: ["/metiers"] },
   { href: "/entreprises", label: "Entreprises" },
   { href: "/suivi", label: "Suivi" },
   { href: "/cv", label: "Mon CV" },

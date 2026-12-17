@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 
 const ITEMS = [
   { href: "/demo/offres", label: "Offres" },
-  { href: "/demo/marche", label: "Mon marché" },
-  { href: "/demo/metiers", label: "Métiers" },
+  // "Explorer d'autres métiers" is a tab of Mon marché.
+  { href: "/demo/marche", label: "Mon marché", also: ["/demo/metiers"] },
   { href: "/demo/entreprises", label: "Entreprises" },
   { href: "/demo/suivi", label: "Suivi" },
   { href: "/demo/cv", label: "Mon CV" },
