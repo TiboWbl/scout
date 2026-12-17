@@ -66,11 +66,19 @@ const titleWords = (title: string, company: string) => {
   const noise = new Set(["cdi", "cdd", "stage", "alternance", "paris", "france", "remote", "hybride", ...fold(company).split(/[^a-z0-9]+/)]);
   return new Set(fold(title).replace(/\((?:h|f|x|m|n|w|d)(?:\/(?:h|f|x|m|n|w|d))+\)|\b(?:h|f|x|m|n|w|d)(?:\/(?:h|f|x|m|n|w|d))+\b/g, " ").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !noise.has(w)));
 };
+const foldName = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const sameTitle = (a: string, b: string) => foldName(a).replace(/\s+/g, " ").trim() === foldName(b).replace(/\s+/g, " ").trim();
+const GENERIC_NAME = new Set(["group", "groupe", "france", "company", "services", "solutions", "consulting", "international", "holding", "technologies", "technology"]);
+const nameWords = (s: string) => foldName(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC_NAME.has(w));
+const shareName = (a: string, b: string) => nameWords(a).some((w) => nameWords(b).includes(w));
 export function withoutEngineCopies<T extends { offer: Pick<FeedOffer, "title" | "sources" | "company"> }>(all: T[]): T[] {
   // Two engines may each rewrite the title of one posting ("Product Manager Junior", "Product Manager Junior,
   // Discovery & Impact"): the plainest is kept. Three shared words at least, so two real posts stay two.
   const engine = all.filter((i) => (i.offer.sources ?? []).every((s) => ENGINES.has(s))).map((i) => ({ i, words: titleWords(i.offer.title, i.offer.company.name) }));
   const doubles = new Set(engine.filter((b) => engine.some((a) => a.i !== b.i && a.i.offer.company.id === b.i.offer.company.id && a.words.size >= 3 && a.words.size < b.words.size && [...a.words].every((w) => b.words.has(w)))).map((b) => b.i));
+  // One posting relayed twice under two spellings of one employer ("Renault Group", "Oyak-Renault - TR"):
+  // the same title, word for word, and a shared name word, then it is one offer.
+  for (const b of engine) if (engine.some((a) => a.i !== b.i && !doubles.has(a.i) && engine.indexOf(a) < engine.indexOf(b) && a.i.offer.company.id !== b.i.offer.company.id && sameTitle(a.i.offer.title, b.i.offer.title) && shareName(a.i.offer.company.name, b.i.offer.company.name))) doubles.add(b.i);
   const items = all.filter((i) => !doubles.has(i));
   const own = items.filter((i) => !(i.offer.sources ?? []).every((s) => ENGINES.has(s)));
   return items.filter((i) => {

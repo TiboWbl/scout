@@ -453,7 +453,7 @@ function OfferPicker({ offers, value, onChange }: { offers: OfferOption[]; value
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => setListOpen(true)}
-            placeholder={`Chercher parmi tes ${offers.length} offres : intitulé ou entreprise`}
+            placeholder="Chercher parmi tes offres : intitulé ou entreprise"
             aria-label="Chercher une offre à comparer"
             className="w-full rounded-xl bg-pill-solid px-3.5 py-2.5 text-sm placeholder:text-muted focus:outline-none"
           />

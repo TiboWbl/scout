@@ -26,7 +26,13 @@ export type JudgeInput = {
 // The company's activity is shown on all its offers: a sentence about one posting's country or market
 // ("croissance marché Cambodge", written from "Cambodia Content Specialist") would be false on the others.
 const PLACES = /\b(cambodge|turquie|thailande|indonesie|japon|chine|coree|inde|bresil|mexique|argentine|portugal|espagne|italie|allemagne|pays-bas|belgique|suisse|royaume-uni|angleterre|irlande|suede|norvege|danemark|finlande|pologne|grece|roumanie|ukraine|russie|maroc|algerie|tunisie|egypte|nigeria|kenya|afrique du sud|australie|canada|etats-unis|usa|vietnam|philippines|malaisie|singapour|emirats|arabie|qatar|israel|balkans|scandinavie|pays nordiques|nordics|golfe|amerique latine|asie|europe de l'est)\b|\bmarches? (?:de |du |des |d')?[a-z]+ (?:local|locaux)\b|\bmarche (?:turc|cambodgien|japonais|bresilien|indonesien|thai|allemand|espagnol|italien|britannique|americain|asiatique)\b/;
-export const isCompanyWide = (activity: string) => !PLACES.test(activity.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""));
+// Nor a sentence that says nothing ("Ce que fait l'entreprise n'est pas explicitement mentionné dans
+// l'offre", "secteur non précisé"): a card shows no activity rather than an excuse.
+const SAYS_NOTHING = /\b(?:n'est pas|ne sont pas|non|pas) (?:explicitement |clairement )?(?:mentionnee?s?|precisee?s?|specifiee?s?|indiquee?s?|detaillee?s?|communiquee?s?|renseignee?s?)\b|\binconnue?\b|\baucune information\b/;
+export const isCompanyWide = (activity: string) => {
+  const text = activity.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'");
+  return !PLACES.test(text) && !SAYS_NOTHING.test(text);
+};
 
 const foldAccents = (v: string) => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 // Titles announcing a junior-level role.

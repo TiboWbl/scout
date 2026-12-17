@@ -12,13 +12,17 @@ type Progress = { remaining: number; toRead?: number; note?: string; paused?: bo
 // time budget; interruptions are retried on their own. A few new offers (after a collection) are sorted
 // in silence: a banner for them would be noise.
 const SHOWN_FROM = 30;
+// A new search re-sorts every online offer: the banner shows at once. Fewer left (a collection's new
+// offers, or recent ones waiting for the hourly reading) and it shows only once a call really sorts some:
+// otherwise every visit flashed "Tri en cours" for offers no visit can sort (constat du 17 décembre 2026).
+const AT_ONCE = 1000;
 const SortingContext = createContext<Progress | null>(null);
 export const useSortingProgress = () => useContext(SortingContext);
 
 export function SortingProvider({ pending, enabled, version, children }: { pending: number; enabled: boolean; version: number; children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [progress, setProgress] = useState<Progress | null>(enabled && pending >= SHOWN_FROM ? { remaining: pending } : null);
+  const [progress, setProgress] = useState<Progress | null>(enabled && pending >= AT_ONCE ? { remaining: pending } : null);
   // Offres is refreshed as verdicts land; other pages do not depend on them.
   const onOffres = useRef(pathname.startsWith("/offres"));
   useEffect(() => {
@@ -31,7 +35,7 @@ export function SortingProvider({ pending, enabled, version, children }: { pendi
     // A new search (new version) starts a new sort, with what it has left to read.
     const initial = pending;
     if (!enabled || initial <= 0) return;
-    const shown = initial >= SHOWN_FROM;
+    let shown = initial >= AT_ONCE;
     let cancelled = false;
     const abort = new AbortController();
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -66,6 +70,7 @@ export function SortingProvider({ pending, enabled, version, children }: { pendi
         failures = 0;
         const data = (await res.json()) as { remaining: number; scoredNow: number };
         if (cancelled) return;
+        if (!shown && initial >= SHOWN_FROM && data.scoredNow > 0 && data.remaining >= SHOWN_FROM) shown = true;
         // Progress only moves forward on screen, even when the estimate of what is left is revised.
         remaining = Math.min(remaining, data.remaining);
         // The first answer sets the clear-cut cases aside: what is left is what the model reads.

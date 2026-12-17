@@ -45,5 +45,6 @@ export function placeLabel(places: { city?: string; region?: string; country?: s
 // Only the name shown changes: the one stored still links the company to its page.
 const COMPANY_LABELS: Record<string, string> = {
   accorcorpo: "Accor", decathlontechnology: "Decathlon Technology", "mistral.ai": "Mistral AI", mirakllabs: "Mirakl", loreal: "L'Oréal", foxelligroup: "Foxelli", lapeyre: "Lapeyre", it: "Entreprise non précisée",
+  parissaintgermain: "Paris Saint-Germain", canalplus: "Canal+", lequipe: "L'Équipe", vestiairecollective: "Vestiaire Collective", petitbambou: "Petit Bambou", openclassrooms: "OpenClassrooms", playplay: "PlayPlay", wewardapp: "WeWard", manomano: "ManoMano", payfit: "PayFit", sporteasy: "SportEasy",
 };
 export const companyLabel = (name: string) => COMPANY_LABELS[name.trim().toLowerCase()] ?? name;

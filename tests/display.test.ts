@@ -88,3 +88,14 @@ describe("le filtre Junior (2 ans max) ne contredit jamais la carte", () => {
     expect(isJuniorOffer(item(null, null, "Product Manager"))).toBe(false);
   });
 });
+
+describe("une annonce relayée sous deux noms du même employeur", () => {
+  const item = (id: string, title: string, company: string, name: string) => ({ id, offer: { title, sources: ["adzuna"], company: { id: company, name } } }) as never as { id: string };
+  const kept = (items: { id: string }[]) => withoutEngineCopies(items as never[]).map((i) => (i as { id: string }).id);
+  it("ne garde qu'une fois le même intitulé chez Renault Group et Oyak-Renault", () => {
+    expect(kept([item("a", "VIE Autriche : Product Manager LCV H/F", "c1", "Renault Group"), item("b", "VIE Autriche : Product Manager LCV H/F", "c2", "Oyak-Renault - TR")])).toEqual(["a"]);
+  });
+  it("garde deux employeurs différents, même sous un intitulé commun", () => {
+    expect(kept([item("a", "Product Manager", "c1", "Alpha Group"), item("b", "Product Manager", "c2", "Beta Group")])).toEqual(["a", "b"]);
+  });
+});

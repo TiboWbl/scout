@@ -29,9 +29,10 @@ export function marketInsights(m: MarketData, steady?: Record<string, number>): 
   const mostlyPlus = (s: MarketSkill) => s.count >= 10 && plusShare(s) >= 40;
   return {
     coverage: { have: top.filter((s) => s.inCv).length, of: top.length },
-    // The two lists together are exactly the twelve skills counted, most asked first.
-    add: top.filter((s) => !s.inCv).map(insight),
-    show: top.filter((s) => s.inCv).map(insight),
+    // The two lists together are exactly the twelve skills counted, most asked first by the share they
+    // show (chosen on the two weeks' average, they would read out of order: 51 % above 52 %).
+    add: top.filter((s) => !s.inCv).sort((a, b) => b.share - a.share).map(insight),
+    show: top.filter((s) => s.inCv).sort((a, b) => b.share - a.share).map(insight),
     // Beyond the twelve: skills the CV lacks that the offers mostly ask as a plus.
     plus: hard.slice(TOP).filter((s) => !s.inCv && mostlyPlus(s)).slice(0, 3).map(insight),
   };

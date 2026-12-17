@@ -41,6 +41,10 @@ describe("l'activité d'une entreprise vaut pour toutes ses offres", async () =>
     ["Jeux mobiles pour le marché turc", false],
     ["Application de suivi de rééducation pour les kinésithérapeutes", true],
     ["Leader français de la location de voitures entre particuliers", true],
+    ["Ce que fait l'entreprise n'est pas explicitement mentionné dans l'offre.", false],
+    ["SaaS B2B pour entreprises (secteur non précisé)", false],
+    ["Projet digital pour client non précisé dans le secteur tech", false],
+    ["Logiciel de paie précis et simple pour les PME", true],
   ] as const)("« %s » : %s", (activity, ok) => {
     expect(isCompanyWide(activity)).toBe(ok);
   });

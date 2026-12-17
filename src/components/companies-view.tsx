@@ -3,6 +3,7 @@ import { CompanyLogo } from "@/components/company-logo";
 import { Favorites } from "@/components/favorites";
 import { RemoveFavorite } from "@/components/remove-favorite";
 import { isStaleOffer, withoutEngineCopies } from "@/lib/domain/feed";
+import { companyLabel } from "@/lib/format";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadFeed } from "@/lib/views/feed";
 
@@ -27,6 +28,7 @@ export async function CompaniesView({ db, userId, base = "", demo = false }: { d
   const favorites = ((favs.data ?? []) as unknown as { company: Company | null }[])
     .map((f) => f.company)
     .filter((c): c is Company => Boolean(c))
+    .map((c) => ({ ...c, name: companyLabel(c.name) }))
     .sort((a, b) => (count.get(b.id)?.total ?? 0) - (count.get(a.id)?.total ?? 0) || a.name.localeCompare(b.name));
   const favIds = new Set(favorites.map((f) => f.id));
   const withOffers = favorites.filter((c) => count.has(c.id));

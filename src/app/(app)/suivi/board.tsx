@@ -34,6 +34,10 @@ const toInput = (iso: string | null, withTime: boolean) => {
 const fromInput = (value: string) => (value ? new Date(value).toISOString() : null);
 const when = (iso: string) => new Date(iso).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 
+// An upcoming interview first, the nearest at the top; then the most recently moved (the server's order).
+const upcomingAt = (i: BoardItem) => (i.interview_at && isUpcoming(i.interview_at) ? new Date(i.interview_at).getTime() : Infinity);
+const byNextStep = (a: BoardItem, b: BoardItem) => (upcomingAt(a) === upcomingAt(b) ? 0 : upcomingAt(a) < upcomingAt(b) ? -1 : 1);
+
 // demo: moves and notes work during the visit, nothing is saved; adding an offer is explained instead.
 export function Board({ items: initial, demo = false, base = "", addUrl = null }: { items: BoardItem[]; demo?: boolean; base?: string; addUrl?: string | null }) {
   const router = useRouter();
@@ -107,7 +111,7 @@ export function Board({ items: initial, demo = false, base = "", addUrl = null }
       ) : (
         <div className="mt-8 grid grid-cols-1 gap-4 overflow-x-auto pb-2 md:grid-cols-[repeat(5,minmax(13.5rem,1fr))]">
           {COLUMNS.map((col) => {
-            const cards = items.filter((i) => col.stages.includes(i.stage));
+            const cards = items.filter((i) => col.stages.includes(i.stage)).sort(byNextStep);
             return (
               <section
                 key={col.title}
