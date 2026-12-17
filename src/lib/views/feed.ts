@@ -17,7 +17,10 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
     db.from("favorite_companies").select("company_id").eq("user_id", userId),
     // Offers the person applied to live in the tracking, not in Offres.
     db.from("applications").select("offer_id").eq("user_id", userId).not("offer_id", "is", null),
-    db.from("offers").select("id", { count: "exact", head: true }).is("archived_at", null),
+    // Estimated, not exact: right after a collection rewrites every offer, an exact count took over
+    // 10 s, failed, and Offres said "the first collection has not happened yet" above the offers
+    // (constat du 17 décembre 2026).
+    db.from("offers").select("id", { count: "estimated", head: true }).is("archived_at", null),
     // What is left to sort, in one query: sorted = online - left (the count joined with every score was the
     // slowest query of the page).
     db.rpc("pending_count", { p_user: userId, p_version: version }),
@@ -71,6 +74,7 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
     favoriteCompanyIds: (favorites.data ?? []).map((f) => f.company_id as string),
     criteriaVersion: version,
     total: activeCount.count ?? 0,
-    hasOffers: (activeCount.count ?? 0) > 0,
+    // A count that fails says nothing: never "no offers yet" while there are some.
+    hasOffers: (activeCount.count ?? 0) > 0 || items.length > 0 || Boolean(activeCount.error),
   };
 }

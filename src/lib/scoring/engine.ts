@@ -214,7 +214,7 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
       if (next.level !== r.level) await db.from("offer_scores").update({ level: next.level, watch: next.watch }).eq("user_id", userId).eq("criteria_version", version).eq("offer_id", r.offer_id);
     }
   }
-  const { count: stock } = await db.from("offers").select("id", { count: "exact", head: true }).is("archived_at", null);
+  const { count: stock } = await db.from("offers").select("id", { count: "estimated", head: true }).is("archived_at", null);
   const total = stock ?? unscored.length;
   // All sorted: the rows of older versions are no longer needed.
   if (unscored.length === 0) {
