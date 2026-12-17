@@ -122,6 +122,19 @@ describe("un seul mot distinctif ne suffit pas", () => {
   });
 });
 
+describe("la précision d'un métier nommé en partie", () => {
+  const criteria = Criteria.parse({ targetRoles: ["Chef de projet digital"] });
+  it("un mot du discours de l'entreprise ne suffit pas", () => {
+    expect(namesRole("Chef de projet - industrie du process (H/F)", "Une entreprise qui a compris l'importance de la transformation dans le digital. Tu pilotes les chantiers.", criteria)).toBe(false);
+  });
+  it("une annonce qui parle du digital, si", () => {
+    expect(namesRole("Chef de projet (H/F)", "Tu pilotes nos projets digital : site, app. Le digital est au cœur de ton poste.", criteria)).toBe(true);
+  });
+  it("le titre qui le dit, toujours", () => {
+    expect(namesRole("Chef de projet digital - Paris", "", criteria)).toBe(true);
+  });
+});
+
 describe("abréviations", () => {
   const criteria = Criteria.parse({ targetRoles: ["Product Manager"], titleVariants: ["PM", "PO"] });
   it.each([

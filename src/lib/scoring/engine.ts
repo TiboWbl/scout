@@ -58,6 +58,10 @@ export const languageReason = (l: { language: string; quote: string }) => `L'off
 const TITLE_REASON = "L'intitulé ne correspond à aucun de tes métiers ni de tes passerelles.";
 // When the title rule last changed: exclusions by title given before are read again.
 const TITLE_RULES_AT = "2026-11-04T17:49:00Z";
+// When the sort's rules (lib/scoring/rules) last changed: verdicts given before are given again, rules
+// being instant and free. Without it, a fixed rule only reached offers sorted after the fix ("Médecin du
+// travail" kept as a way in at a favourite company). Move it forward with every change of the rules.
+export const SORT_RULES_AT = "2026-12-17T09:48:00Z";
 export const INVENTED_REASON = "L'intitulé ressemble à ton métier, mais l'offre décrit un autre métier.";
 export const EXCERPT_REASON = "Annonce incomplète : Scout n'a pu en lire qu'un extrait, il ne juge pas une offre sans l'avoir lue en entier.";
 import { precisePlaces } from "@/lib/domain/geo";
@@ -169,6 +173,24 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
       .eq("scored_by", "prefilter")
       .eq("excluded_reason", TITLE_REASON)
       .lt("created_at", TITLE_RULES_AT)
+      .limit(3000);
+    const queued = new Set(unscored.map((o) => o.id));
+    const ids = (stale ?? []).map((r) => r.offer_id as string).filter((id) => !queued.has(id));
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data } = await db.from("offers").select("id, title, location_raw, places, remote, remote_scope, contract, experience_min_years, experience_level, company_id, has_description, company:companies(name)").is("archived_at", null).in("id", ids.slice(i, i + 300));
+      unscored.push(...((data ?? []) as unknown as LightOffer[]));
+    }
+  }
+  // Verdicts given by rules older than the current ones are given again (rules mode only: a model's
+  // verdict costs a call). Each pass dates its rows, so this runs once per change of the rules.
+  if (process.env.SORT_MODE !== "llm") {
+    const { data: stale } = await db
+      .from("offer_scores")
+      .select("offer_id")
+      .eq("user_id", userId)
+      .eq("criteria_version", version)
+      .eq("scored_by", "rules")
+      .lt("created_at", SORT_RULES_AT)
       .limit(3000);
     const queued = new Set(unscored.map((o) => o.id));
     const ids = (stale ?? []).map((r) => r.offer_id as string).filter((id) => !queued.has(id));

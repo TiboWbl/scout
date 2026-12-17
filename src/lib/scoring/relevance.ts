@@ -131,7 +131,12 @@ const NEUTRAL = new Set([
 ])
 export function namesRole(title: string, description: string, criteria: Criteria): boolean {
   const inTitle = new Set(tokens(title));
-  const text = new Set(tokens(`${title} ${description}`));
+  // The rest of a role named in part must be what the posting is about, not a word of the company's pitch:
+  // "Chef de projet - industrie du process" whose text says "la transformation dans le digital" once is
+  // no "Chef de projet digital". Twice in the text at least, or once in the title.
+  const counts = new Map<string, number>();
+  for (const t of tokens(description)) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const text = new Set([...inTitle, ...[...counts].filter(([, n]) => n >= 2).map(([t]) => t)]);
   // Title parts: "Monteur vidéo - Paris", "Stage 2 mois - Assistant création de contenu".
   // An abbreviation ("PM", "PO") counts spelled out ("Product Owner") or written in capitals, never as a
   // time of day ("22h PM").
