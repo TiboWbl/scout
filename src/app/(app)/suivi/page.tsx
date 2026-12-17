@@ -8,5 +8,6 @@ export const metadata = { title: "Suivi" };
 export default async function SuiviPage({ searchParams }: { searchParams: Promise<{ ajouter?: string }> }) {
   const { ajouter } = await searchParams;
   const { supabase, user } = await getUser();
-  return <Board items={await loadBoard(supabase, user!.id)} addUrl={ajouter ? (/^https?:\/\//.test(ajouter) ? ajouter : "") : null} />;
+  const [items, { data: profile }] = await Promise.all([loadBoard(supabase, user!.id), supabase.from("profiles").select("weekly_goal").eq("id", user!.id).single()]);
+  return <Board items={items} goal={profile?.weekly_goal ?? null} addUrl={ajouter ? (/^https?:\/\//.test(ajouter) ? ajouter : "") : null} />;
 }

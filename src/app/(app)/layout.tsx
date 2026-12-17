@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { SortingProvider } from "@/components/sorting-progress";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isInvited } from "@/lib/access";
-import { followUpDue, isUpcoming, type Application } from "@/lib/domain/application";
+import { todos, type Application } from "@/lib/domain/application";
 import { getUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
   if (!invited) redirect("/invitation");
   if (!profile?.onboarded_at) redirect("/onboarding");
-  // Follow-ups due and interviews coming: shown on "Suivi", where they are handled.
+  // What to do now (interviews within a week, follow-ups, silences, offers waiting): handled on "Suivi".
   // eslint-disable-next-line react-hooks/purity -- server component, rendered once per request
   const now = Date.now();
   // The last visit, for the admin's list of users: written at most every 15 minutes, after the page.
@@ -29,7 +29,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     after(async () => {
       await supabase.from("profiles").update({ last_seen_at: new Date(now).toISOString() }).eq("id", user.id);
     });
-  const todo = ((apps ?? []) as Application[]).filter((a) => followUpDue(a, now) || isUpcoming(a.interview_at, now)).length;
+  // The same count as Suivi's "À faire maintenant".
+  const todo = todos((apps ?? []) as Application[], now).length;
 
   // What is left to sort for the current search, for the sort that runs across the whole app.
   const version: number = profile.criteria_version ?? 0;

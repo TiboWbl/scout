@@ -6,5 +6,6 @@ export const metadata = { title: "Suivi (démo)" };
 
 export default async function DemoSuiviPage() {
   const { db, userId } = await demoContext();
-  return <Board items={await loadBoard(db, userId)} demo base="/demo" />;
+  const [items, { data: profile }] = await Promise.all([loadBoard(db, userId), db.from("profiles").select("weekly_goal").eq("id", userId).single()]);
+  return <Board items={items} goal={profile?.weekly_goal ?? null} demo base="/demo" />;
 }

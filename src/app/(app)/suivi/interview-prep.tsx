@@ -6,7 +6,8 @@ type Prep = { presentation: string; questions: { question: string; preparer: str
 
 // Once the interview is obtained: the self-introduction to say in two minutes, and the questions to
 // prepare. Opened from the application's card, prepared on demand, kept.
-export function InterviewPrep({ applicationId, demo }: { applicationId: string; demo: boolean }) {
+// `compact`: a small button for "À faire maintenant", instead of the card's full-width line.
+export function InterviewPrep({ applicationId, demo, compact = false }: { applicationId: string; demo: boolean; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [prep, setPrep] = useState<Prep | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +34,15 @@ export function InterviewPrep({ applicationId, demo }: { applicationId: string; 
 
   return (
     <>
-      <button type="button" onClick={start} className="mt-2 w-full rounded-xl bg-surface/80 px-3 py-2 text-left text-[13px] font-semibold text-[var(--accent)] hover:bg-surface">
-        Préparer mon entretien →
-      </button>
+      {compact ? (
+        <button type="button" onClick={start} className="rounded-xl bg-button px-3.5 py-2 text-[13px] font-semibold text-button-ink">
+          Préparer
+        </button>
+      ) : (
+        <button type="button" onClick={start} className="mt-2 w-full rounded-xl bg-surface/80 px-3 py-2 text-left text-[13px] font-semibold text-[var(--accent)] hover:bg-surface">
+          Préparer mon entretien →
+        </button>
+      )}
       {open && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 px-4" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label="Préparer mon entretien" className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-[22px] bg-surface p-6 shadow-xl">

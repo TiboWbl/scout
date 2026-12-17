@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { badRequest, requireUser } from "@/lib/api";
-import { STAGES } from "@/lib/domain/application";
+import { REFUSAL_REASONS, STAGES } from "@/lib/domain/application";
 
 const isoOrNull = z.string().datetime({ offset: true }).nullable().optional();
 const Body = z.object({
@@ -11,6 +11,7 @@ const Body = z.object({
   applied_at: isoOrNull,
   interview_at: isoOrNull,
   followed_up_at: isoOrNull,
+  refusal_reason: z.enum(REFUSAL_REASONS).nullable().optional(),
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {

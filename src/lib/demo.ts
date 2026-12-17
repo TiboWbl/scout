@@ -69,7 +69,7 @@ export async function ensureDemoProfile(db: SupabaseClient): Promise<string> {
   const id = data.user!.id;
   await db
     .from("profiles")
-    .update({ is_demo: true, display_name: "Camille", criteria: DEMO_CRITERIA, criteria_version: 1, search_text: DEMO_SEARCH, cv_summary: DEMO_CV, cv_filename: "cv-camille.pdf", cv_updated_at: new Date().toISOString(), onboarded_at: new Date().toISOString() })
+    .update({ is_demo: true, display_name: "Camille", criteria: DEMO_CRITERIA, criteria_version: 1, search_text: DEMO_SEARCH, cv_summary: DEMO_CV, cv_filename: "cv-camille.pdf", cv_updated_at: new Date().toISOString(), onboarded_at: new Date().toISOString(), weekly_goal: 5 })
     .eq("id", id);
   return id;
 }
@@ -100,12 +100,13 @@ export async function seedDemoApplications(db: SupabaseClient, userId: string) {
   const offers = ((scores ?? []) as unknown as Row[]).sort((a, b) => rank(a.level) - rank(b.level)).map((r) => r.offer).filter((o): o is NonNullable<Row["offer"]> => Boolean(o && !o.archived_at && !isStaleOffer(o)));
   await db.from("applications").delete().eq("user_id", userId);
   const now = Date.now();
+  // changed: days since the last change of stage (a reply), so "Ta semaine" counts a living week.
   const plan = [
-    { stage: "entretien", applied: 12, interview: 3, followed: null },
-    { stage: "postule", applied: 9, interview: null, followed: null },
-    { stage: "postule", applied: 2, interview: null, followed: null },
-    { stage: "a_postuler", applied: null, interview: null, followed: null },
-    { stage: "refuse", applied: 20, interview: null, followed: 12 },
+    { stage: "entretien", applied: 12, interview: 3, followed: null, changed: 2, refusal: null },
+    { stage: "postule", applied: 9, interview: null, followed: null, changed: 9, refusal: null },
+    { stage: "postule", applied: 2, interview: null, followed: null, changed: 2, refusal: null },
+    { stage: "a_postuler", applied: null, interview: null, followed: null, changed: 8, refusal: null },
+    { stage: "refuse", applied: 20, interview: null, followed: 12, changed: 6, refusal: "experience" },
   ] as const;
   // No recruiter interviews on a Sunday: a weekend date moves to the Monday.
   const weekday = (d: Date) => new Date(d.getTime() + (d.getUTCDay() === 6 ? 2 : d.getUTCDay() === 0 ? 1 : 0) * DAY);
@@ -126,6 +127,9 @@ export async function seedDemoApplications(db: SupabaseClient, userId: string) {
       notes: NOTES[i],
       contact: i === 0 ? "Équipe recrutement" : "",
       origin: "scout",
+      created_at: new Date(now - Math.max(p.changed, p.applied ?? 0) * DAY).toISOString(),
+      stage_changed_at: new Date(now - p.changed * DAY).toISOString(),
+      refusal_reason: p.refusal,
       updated_at: new Date(now - i * 3600_000).toISOString(),
     };
   });
