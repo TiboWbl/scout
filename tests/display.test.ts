@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withoutEngineCopies } from "@/lib/domain/feed";
+import { isJuniorOffer, withoutEngineCopies } from "@/lib/domain/feed";
 import { parseLocation, precisePlaces, zoneVerdict } from "@/lib/domain/geo";
 import { backedEstimate } from "@/lib/domain/signals";
 import { companyLabel, placeLabel } from "@/lib/format";
@@ -66,5 +66,25 @@ describe("une annonce réécrite par deux moteurs", () => {
     expect(kept([item("a", "Product Manager"), item("b", "Product Manager Paiement")])).toEqual(["a", "b"]);
     expect(kept([item("a", "Product Manager Junior"), item("b", "Product Manager Junior Data", ["jooble"], "c2")])).toEqual(["a", "b"]);
     expect(kept([item("a", "Product Manager Junior", ["lever:x"]), item("b", "Product Manager Junior Data", ["lever:x"])])).toEqual(["a", "b"]);
+  });
+});
+
+describe("le filtre Junior (2 ans max) ne contredit jamais la carte", () => {
+  const item = (min: number | null, max: number | null, title = "Product Owner H/F", level: "junior" | "experienced" | null = null) =>
+    ({ offer: { title, experience_min_years: min, experience_max_years: max, experience_level: level }, experience_asked: null }) as unknown as Parameters<typeof isJuniorOffer>[0];
+  it("garde 0 à 2 ans, 1 à 2 ans et débutant accepté", () => {
+    expect(isJuniorOffer(item(0, 2))).toBe(true);
+    expect(isJuniorOffer(item(1, 2))).toBe(true);
+    expect(isJuniorOffer(item(0, null))).toBe(true);
+  });
+  it("écarte « 2 ans et plus » et « 2 à 4 ans », même sous un intitulé junior", () => {
+    expect(isJuniorOffer(item(2, null))).toBe(false);
+    expect(isJuniorOffer(item(2, 4))).toBe(false);
+    expect(isJuniorOffer(item(3, null, "Product Manager Junior"))).toBe(false);
+  });
+  it("sans années écrites, se fie à l'intitulé ou au niveau annoncé", () => {
+    expect(isJuniorOffer(item(null, null, "Product Manager Junior"))).toBe(true);
+    expect(isJuniorOffer(item(null, null, "Product Manager", "junior"))).toBe(true);
+    expect(isJuniorOffer(item(null, null, "Product Manager"))).toBe(false);
   });
 });

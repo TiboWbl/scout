@@ -100,3 +100,14 @@ export const LEVEL_ORDER: Record<Level, number> = { coeur: 0, solide: 1, trempli
 export function isExceptional(item: Pick<FeedItem, "level" | "score_interet" | "score_chances">) {
   return item.level === "coeur" && (item.score_interet ?? 0) >= 85 && (item.score_chances ?? 0) >= 70;
 }
+
+const JUNIOR_WORDS = /\b(junior|jr|associate|graduate|entry[- ]level|d[ée]butant|premi[eè]re exp[ée]rience|jeune dipl[oô]m)/i;
+// "Junior (2 ans max)": an offer that asks 2 years at most. "2 ans et plus" or "2 à 4 ans" asks more than
+// that, whatever its title says: the card's own experience line must never contradict the filter.
+const asksUpToTwo = (min: number | null, max: number | null) => min !== null && (min < 2 || (max !== null && max <= 2));
+export function isJuniorOffer(i: Pick<FeedItem, "offer" | "experience_asked">) {
+  const { experience_min_years: min, experience_max_years: max } = i.offer;
+  if (min !== null) return asksUpToTwo(min, max);
+  return i.offer.experience_level === "junior" || JUNIOR_WORDS.test(i.offer.title) || (i.offer.experience_level !== "experienced" && JUNIOR_WORDS.test(i.experience_asked ?? ""));
+}
+

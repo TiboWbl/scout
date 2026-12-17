@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isExceptional, isStaleOffer, LEVEL_ORDER, type FeedItem } from "@/lib/domain/feed";
+import { isExceptional, isJuniorOffer as isJunior, isStaleOffer, LEVEL_ORDER, type FeedItem } from "@/lib/domain/feed";
 import { createClient } from "@/lib/supabase/browser";
 import type { Level } from "@/lib/domain/offer";
 import { rank } from "@/lib/scoring/judge";
@@ -35,14 +35,6 @@ const LEVEL_HELP: Partial<Record<Filter, string>> = {
   solide: "Le métier que tu vises, avec moins de chances ou dans un autre secteur.",
   tremplin: "Un poste proche qui peut te mener au métier que tu vises.",
 };
-
-// Junior: 2 years asked at most, or announced as such in the title or the requirements.
-const JUNIOR_WORDS = /\b(junior|jr|associate|graduate|entry[- ]level|d[ée]butant|premi[eè]re exp[ée]rience|jeune dipl[oô]m)/i;
-const isJunior = (i: FeedItem) =>
-  (i.offer.experience_min_years !== null && i.offer.experience_min_years <= 2) ||
-  i.offer.experience_level === "junior" ||
-  JUNIOR_WORDS.test(i.offer.title) ||
-  (i.offer.experience_min_years === null && i.offer.experience_level !== "experienced" && JUNIOR_WORDS.test(i.experience_asked ?? ""));
 
 // Cards are drawn a screenful at a time: the page opens at once even with a hundred offers.
 const BATCH = 24;
@@ -157,9 +149,10 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
   const { main, outOfZone, elsewhere, set_aside, waiting } = useMemo(() => {
     // Within a level, the newest first (applying early matters); fit breaks ties.
     const day = (i: FeedItem) => Math.floor(new Date(i.offer.published_at ?? i.offer.first_seen_at).getTime() / 86_400_000);
-    // For someone starting out, offers open to a beginner (junior, 2 years at most) lead each level.
+    // For someone starting out, offers open to a beginner (junior, 2 years at most).
     const open = (i: FeedItem) => (starter && isJunior(i) ? 0 : 1);
-    const byRank = (a: FeedItem, b: FeedItem) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || open(a) - open(b) || day(b) - day(a) || rank(b, openness) - rank(a, openness);
+    // By level, then the most recent first, as the page says; on the same day, the offers open to a starter first.
+    const byRank = (a: FeedItem, b: FeedItem) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || day(b) - day(a) || open(a) - open(b) || rank(b, openness) - rank(a, openness);
     // The previous search's selection, while the new one is sorted: shown apart, never counted, so the
     // counts only grow as new verdicts land.
     const live = items.filter((i) => !applied.has(i.offer.id));
