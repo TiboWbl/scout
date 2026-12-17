@@ -18,7 +18,8 @@ export const metadata: Metadata = {
   // Who built it, for search engines: a search for my name can surface Scout too.
   authors: [{ name: "Thibaut Weibel", url: "https://portfolio-tibow.vercel.app/" }],
   creator: "Thibaut Weibel",
-  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
+  // Public by nature: Google reads it from the page. The env var can still override it.
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION ?? "3yoaW3d86J8WzZtvBSbGLPMYKwQSZWe2OXFEcDejTpo" },
 };
 
 const THEME_SCRIPT = `try{var t=localStorage.getItem("scout-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
