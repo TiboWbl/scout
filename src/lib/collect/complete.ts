@@ -22,12 +22,19 @@ const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 const EXPIRED = /no longer available|is no longer accepting|has expired|position (has been )?filled|job (is )?closed|n['’]est plus disponible|n['’]est plus en ligne|offre (a )?expir|offre (a été )?pourvue|annonce (a été )?(supprim|retir|expir)/i;
 
 export const isClosedPage = (text: string) => EXPIRED.test(text);
+const STILL_OPEN = /Postuler à ce poste|Apply for this job/;
 
 // Whether a posting still exists: gone (404, 410, or a page saying so), alive, or unknown (blocked).
 async function liveness(url: string): Promise<{ state: "gone" | "alive" | "unknown"; res: Response | null }> {
   const res = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(10_000), headers: { "User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9" } }).catch(() => null);
   if (!res) return { state: "unknown", res };
-  if (res.status === 404 || res.status === 410) return { state: "gone", res };
+  if (res.status === 410) return { state: "gone", res };
+  // Adzuna answers 404 for some postings it still shows in full, with their apply button: only a 404
+  // page without that button is a posting gone.
+  if (res.status === 404) {
+    const page = /adzuna\./.test(res.url) ? await res.text().catch(() => "") : "";
+    return { state: STILL_OPEN.test(page) ? "alive" : "gone", res };
+  }
   if (!res.ok) return { state: "unknown", res };
   const html = await res.text().catch(() => "");
   // Only the visible text near the top: the phrase must be the page's message, not a footer link.

@@ -209,3 +209,11 @@ describe("noms proposés par la recherche par secteur", async () => {
     expect(cleanName(raw)).toBe(name);
   });
 });
+
+describe("Adzuna : le lien qui s'ouvre", () => {
+  it("la redirection signée devient la page de l'annonce", async () => {
+    const { adzunaPage } = await import("@/lib/collect/connectors/adzuna");
+    expect(adzunaPage("https://www.adzuna.fr/land/ad/6005191155?se=abc&utm_medium=api&utm_source=7a9675f0&v=DEF")).toBe("https://www.adzuna.fr/details/6005191155?utm_medium=api&utm_source=7a9675f0");
+    expect(adzunaPage("https://www.adzuna.fr/details/6007575001?utm_medium=api&utm_source=7a9675f0")).toBe("https://www.adzuna.fr/details/6007575001?utm_medium=api&utm_source=7a9675f0");
+  });
+});
