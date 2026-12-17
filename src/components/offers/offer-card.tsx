@@ -6,7 +6,7 @@ import type { FeedItem } from "@/lib/domain/feed";
 import { REMOTE_LABELS } from "@/lib/domain/offer";
 import { tintStyle } from "@/lib/design/color";
 import { freshness, placeLabel } from "@/lib/format";
-import { isNewOffer, NEW_PILL } from "@/lib/domain/feed";
+import { isNewOffer, NEW_PILL, watchHint } from "@/lib/domain/feed";
 import { backedEstimate, experienceText } from "@/lib/domain/signals";
 import { CompanyLogo } from "@/components/company-logo";
 import { NopeIcon, SaveIcon } from "@/components/icons";
@@ -36,6 +36,7 @@ export function OfferCard({ item, favorite = false, selected, onOpen, onSave, on
   // On the card, only what is known, in a few words: the details are one click away.
   const shortExperience = experience?.replace(/^Non précisée · missions de niveau (\S+) \(estimé\)$/, "Niveau $1 (estimé)").replace(/^Non précisée$/, "").replace(/^(\d.*)$/, "Expérience : $1") || null;
   const salary = offer.salary_text ?? item.salary;
+  const hint = watchHint(item.level, item.watch);
 
   return (
     <article
@@ -92,6 +93,7 @@ export function OfferCard({ item, favorite = false, selected, onOpen, onSave, on
         <p className="line-clamp-2 text-[14px] leading-snug text-muted">
           <span className="font-semibold text-[var(--accent)]">Pour toi : </span>
           {item.why}
+          {hint && <> À savoir : {hint}.</>}
         </p>
       )}
 

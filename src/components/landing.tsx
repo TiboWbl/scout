@@ -5,6 +5,7 @@ import { openSignupLimit } from "@/lib/access";
 import { CompanyLogo } from "@/components/company-logo";
 import { tintStyle } from "@/lib/design/color";
 import { CONTRACT_LABELS } from "@/lib/domain/criteria";
+import { fromCareerPage } from "@/lib/domain/feed";
 import type { Place } from "@/lib/domain/offer";
 import { companyLabel, freshness, placeLabel } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -35,7 +36,7 @@ async function realOffers(): Promise<Real[]> {
   const shouting = (t: string) => t.replace(/[^A-Za-zÀ-ÿ]/g, "").length > 0 && t.replace(/[^A-ZÀ-Þ]/g, "").length / t.replace(/[^A-Za-zÀ-ÿ]/g, "").length > 0.6;
   // Recent for real: an evergreen posting re-listed every day is not "new".
   const fresh = (o: Real) => Date.parse(o.published_at ?? o.first_seen_at) > Date.now() - 14 * 86_400_000;
-  const rows = ((data ?? []) as unknown as (Real & { sources: string[] })[]).filter((o) => o.sources.some((s) => !["adzuna", "jooble"].includes(s)) && o.title.length < 60 && fresh(o) && !shouting(o.title));
+  const rows = ((data ?? []) as unknown as (Real & { sources: string[] })[]).filter((o) => fromCareerPage(o) && o.title.length < 60 && fresh(o) && !shouting(o.title));
   // Jobs most visitors could apply to come first: no internship, no senior title.
   const open = (t: string) => !/\b(stage|stagiaire|intern|internship|alternan\w*|apprenti\w*|senior|sr|staff|lead|principal|head|director|directeur|directrice)\b/i.test(t);
   rows.sort((a, b) => Number(open(b.title)) - Number(open(a.title)));
@@ -48,9 +49,15 @@ async function realOffers(): Promise<Real[]> {
   return picked;
 }
 
+// How many career pages Scout reads itself: what job sites alone do not give. Rounded down to the ten.
+async function careerPages(): Promise<number> {
+  const { count } = await createAdminClient().from("companies").select("id", { count: "exact", head: true }).not("ats", "is", null);
+  return Math.floor((count ?? 0) / 10) * 10;
+}
+
 // Public home: what Scout does, for any job, and the ways in, all on one screen.
 export async function Landing({ notice = null }: { notice?: "error" | "deleted" | null }) {
-  const offers = await realOffers().catch(() => []);
+  const [offers, pages] = await Promise.all([realOffers().catch(() => []), careerPages().catch(() => 0)]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-6 md:px-8">
       <header className="flex items-center justify-between">
@@ -65,7 +72,10 @@ export async function Landing({ notice = null }: { notice?: "error" | "deleted" 
       <section className="my-auto grid grid-cols-1 items-center gap-10 py-10 lg:grid-cols-[1.05fr_1fr]">
         <div className="animate-rise">
           <h1 className="font-display text-[44px] font-extrabold leading-[1.05] tracking-tight md:text-[56px]">Toute ta recherche d&apos;emploi dans un seul onglet.</h1>
-          <p className="mt-4 max-w-lg text-[17px] leading-relaxed text-muted">Quel que soit ton métier, Scout trouve les offres qui te correspondent et t&apos;aide à décrocher l&apos;entretien.</p>
+          <p className="mt-4 max-w-lg text-[17px] leading-relaxed text-muted">
+            Quel que soit ton métier, Scout trouve les offres qui te correspondent et t&apos;aide à décrocher l&apos;entretien.
+            {pages >= 100 && <> Chaque jour, il lit les sites d&apos;emploi et, à la source, les pages carrière de {pages.toLocaleString("fr-FR")} entreprises.</>}
+          </p>
           <div className="mt-7 flex max-w-sm flex-col gap-2.5">
             <LoginButton />
             <EmailLogin />
@@ -80,7 +90,7 @@ export async function Landing({ notice = null }: { notice?: "error" | "deleted" 
 
         {offers.length > 0 && (
           <div>
-            <p className="mb-3 text-center text-[13px] text-muted">Des offres lues par Scout ces derniers jours, dans trois métiers</p>
+            <p className="mb-3 text-center text-[13px] text-muted">Lues ces derniers jours sur les pages carrière des entreprises, dans trois métiers</p>
             <ul className="space-y-3" aria-label="Des offres réelles lues par Scout">
               {offers.map((o, i) => (
                 <li key={o.id} style={{ ...tintStyle(o.company.accent_color), animationDelay: `${i * 90}ms` }} className="tinted animate-rise rounded-[22px] border border-[var(--halo)] p-4 shadow-[0_12px_40px_-24px_rgba(23,21,31,0.35)]">

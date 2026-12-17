@@ -107,6 +107,8 @@ export async function seedDemoApplications(db: SupabaseClient, userId: string) {
     { stage: "a_postuler", applied: null, interview: null, followed: null },
     { stage: "refuse", applied: 20, interview: null, followed: 12 },
   ] as const;
+  // No recruiter interviews on a Sunday: a weekend date moves to the Monday.
+  const weekday = (d: Date) => new Date(d.getTime() + (d.getUTCDay() === 6 ? 2 : d.getUTCDay() === 0 ? 1 : 0) * DAY);
   // Spread over the list, never the same offer twice.
   const picks = [...new Set(plan.map((_, i) => Math.min(i * 3, offers.length - 1)))].map((i) => offers[i]).filter(Boolean);
   const rows = plan.slice(0, picks.length).map((p, i) => {
@@ -119,7 +121,7 @@ export async function seedDemoApplications(db: SupabaseClient, userId: string) {
       url: o.apply_url,
       stage: p.stage,
       applied_at: p.applied === null ? null : new Date(now - p.applied * DAY).toISOString(),
-      interview_at: p.interview === null ? null : new Date(new Date(now + p.interview * DAY).setHours(14, 30, 0, 0)).toISOString(),
+      interview_at: p.interview === null ? null : weekday(new Date(new Date(now + p.interview * DAY).setHours(14, 30, 0, 0))).toISOString(),
       followed_up_at: p.followed === null ? null : new Date(now - p.followed * DAY).toISOString(),
       notes: NOTES[i],
       contact: i === 0 ? "Équipe recrutement" : "",

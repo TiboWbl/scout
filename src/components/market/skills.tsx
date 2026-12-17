@@ -14,7 +14,7 @@ const KINDS: [MarketSkill["kind"], string][] = [
 
 // What the offers of the role ask for, one family at a time: the share of offers, how it moved, and
 // where the person stands (in the CV, or cited by their own offers).
-export function MarketSkills({ skills, trend, mine, personal, since, small = false }: { skills: MarketSkill[]; trend: Record<string, number>; mine: number; personal: boolean; since: string | null; small?: boolean }) {
+export function MarketSkills({ skills, trend, personal, since, small = false }: { skills: MarketSkill[]; trend: Record<string, number>; mine: number; personal: boolean; since: string | null; small?: boolean }) {
   const kinds = KINDS.filter(([k]) => skills.some((s) => s.kind === k));
   const [kind, setKind] = useState(kinds[0]?.[0] ?? "outil");
   const shown = skills.filter((s) => s.kind === kind).slice(0, 8);
@@ -48,7 +48,7 @@ export function MarketSkills({ skills, trend, mine, personal, since, small = fal
                 </span>
                 {personal && s.mine > 0 && !s.inCv && (
                   <span className="block text-[12.5px] text-muted">
-                    dans {s.mine} de tes {mine} offres
+                    dans {s.mine} de tes offres
                   </span>
                 )}
               </span>

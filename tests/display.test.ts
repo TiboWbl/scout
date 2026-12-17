@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isJuniorOffer, withoutEngineCopies } from "@/lib/domain/feed";
+import { isJuniorOffer, watchHint, withoutEngineCopies } from "@/lib/domain/feed";
 import { parseLocation, precisePlaces, zoneVerdict } from "@/lib/domain/geo";
 import { backedEstimate } from "@/lib/domain/signals";
 import { companyLabel, placeLabel } from "@/lib/format";
@@ -97,5 +97,19 @@ describe("une annonce relayée sous deux noms du même employeur", () => {
   });
   it("garde deux employeurs différents, même sous un intitulé commun", () => {
     expect(kept([item("a", "Product Manager", "c1", "Alpha Group"), item("b", "Product Manager", "c2", "Beta Group")])).toEqual(["a", "b"]);
+  });
+});
+
+describe("watchHint: why an offer of one's own job is not a Coup de cœur, on the card", () => {
+  it("names the reason in a few words", () => {
+    expect(watchHint("tremplin", ["Niveau confirmé estimé d'après les missions : un recruteur attend sans doute 3 à 5 ans d'expérience."])).toBe("missions de niveau confirmé");
+    expect(watchHint("tremplin", ["Prérequis que ton profil ne montre pas : « Bac +5 en informatique »"])).toBe("un prérequis que ton profil ne montre pas");
+    expect(watchHint("solide", ["Demande 3 ans, toi 1 : à tenter si tes missions s'en rapprochent."])).toBe("3 ans d'expérience demandés");
+    expect(watchHint("solide", ["Annonce en anglais : une partie du travail se fera sans doute en anglais."])).toBe("une partie du travail en anglais");
+  });
+  it("says nothing for a Coup de cœur or an unknown note", () => {
+    expect(watchHint("coeur", ["Annonce en anglais : une partie du travail se fera sans doute en anglais."])).toBeNull();
+    expect(watchHint("tremplin", ["Autre chose"])).toBeNull();
+    expect(watchHint("tremplin", [])).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ import { OfferDecoder } from "./offer-decoder";
 import { ApplicationKit } from "./application-kit";
 import { ReportError } from "./report-error";
 import { CONTRACT_LABELS } from "@/lib/domain/criteria";
-import type { FeedItem } from "@/lib/domain/feed";
+import { fromCareerPage, type FeedItem } from "@/lib/domain/feed";
 import { REMOTE_LABELS } from "@/lib/domain/offer";
 import { tintStyle } from "@/lib/design/color";
 import { freshness, placeLabel } from "@/lib/format";
@@ -102,6 +102,8 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
   // What the company makes or sells (read from its postings), otherwise the posting's own introduction.
   const about = offer.company.product ?? (description ? companyIntro(description) : null);
   const seenAt = offer.published_at ?? offer.first_seen_at;
+  // Read on the employer's own page: applying there goes straight to its recruiters.
+  const direct = fromCareerPage(offer);
   const facts = [
     ["Lieu", placeLabel(offer.places, offer.location_raw)],
     ["Télétravail", REMOTE_LABELS[offer.remote]],
@@ -142,6 +144,7 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
         <p className="mt-1.5 text-[15px] text-muted">
           {offer.company.name}
           {offer.company.brand && ` · ${offer.company.brand}`}
+          {direct && " · lue sur sa page carrière"}
         </p>
 
         <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -224,7 +227,7 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
           </Link>
         )}
         <button type="button" onClick={onApply} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-button px-4 text-sm font-semibold text-button-ink hover:opacity-90">
-          {/greenhouse|lever\.co|ashbyhq/.test(offer.apply_url) ? `Postuler sur le site de ${offer.company.name}` : "Postuler sur l'annonce d'origine"}
+          {direct ? `Postuler sur le site de ${offer.company.name}` : "Postuler sur l'annonce d'origine"}
           <ArrowIcon className="h-4 w-4" />
         </button>
       </footer>

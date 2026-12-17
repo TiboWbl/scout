@@ -51,6 +51,10 @@ const OFFER_FIELDS =
 export const SCORE_SELECT = `level, out_of_zone, excluded_reason, missions, salary, experience_asked, score_interet, score_chances, score_tremplin, why, watch, scored_by, offer:offers(${OFFER_FIELDS})`;
 
 const ENGINES = new Set(["adzuna", "jooble", "careerjet", "france-travail"]);
+// Read on the employer's own career page (its recruiting software), not relayed by a job site. Scraped
+// pages ("site:") are left out: some of them are job sites or newspapers.
+const CAREER_PAGE = /^(greenhouse|lever|ashby|smartrecruiters|workable|recruitee|teamtailor|personio|digitalrecruiters|welcomekit|workday|polymer):/;
+export const fromCareerPage = (offer: Pick<FeedOffer, "sources">) => (offer.sources ?? []).some((s) => CAREER_PAGE.test(s));
 // Beyond 60 days an offer is hidden by default, wherever it was read: a career page also keeps permanent
 // postings (9 to 35 months old) with no position behind them. One click shows them. An offer the employer
 // put online again counts from that day.
@@ -119,3 +123,22 @@ export function isJuniorOffer(i: Pick<FeedItem, "offer" | "experience_asked">) {
   return i.offer.experience_level === "junior" || JUNIOR_WORDS.test(i.offer.title) || (i.offer.experience_level !== "experienced" && JUNIOR_WORDS.test(i.experience_asked ?? ""));
 }
 
+
+// Why an offer of the person's own job is only a Solide or a Tremplin, in a few words for the card: the
+// detail gives the whole note. Nothing for a Coup de cœur, nor for a note it does not know.
+const HINTS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^Niveau confirmé estimé/, () => "missions de niveau confirmé"],
+  [/^Prérequis que ton profil ne montre pas/, () => "un prérequis que ton profil ne montre pas"],
+  [/^Demande (\d+) ans, toi (\d+)/, (m) => `${m[1]} ans d'expérience demandés`],
+  [/^Annonce en anglais/, () => "une partie du travail en anglais"],
+  [/annonce permanente/, () => "sans doute une annonce permanente"],
+];
+export function watchHint(level: FeedItem["level"], watch: string[]): string | null {
+  if (level !== "solide" && level !== "tremplin") return null;
+  for (const w of watch)
+    for (const [re, say] of HINTS) {
+      const m = w.match(re);
+      if (m) return say(m);
+    }
+  return null;
+}

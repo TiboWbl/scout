@@ -265,9 +265,10 @@ export async function profileInputs(db: SupabaseClient, profileId: string, { sel
       .eq("user_id", profileId)
       .eq("criteria_version", p?.criteria_version ?? 0)
       .neq("level", "ecartee")
+      .eq("out_of_zone", false)
       .is("offer.archived_at", null)
       .range(f, f + 999);
-    // "Tes offres" are those Offres shows: not the ones over 60 days old.
+    // "Tes offres" are those Offres shows: in the zone, not over 60 days old.
     const shown = (data ?? []).filter((r) => !isStaleOffer(r.offer as unknown as Parameters<typeof isStaleOffer>[0]));
     selection.push(...shown.map((r) => r.offer_id as string));
     confirmed.push(...shown.filter((r) => r.level === "coeur" || r.level === "solide").map((r) => r.offer_id as string));

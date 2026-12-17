@@ -289,7 +289,7 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
               return `Tri en cours : ${main.length} offre${main.length > 1 ? "s" : ""} déjà retenue${main.length > 1 ? "s" : ""} pour ta recherche, et d'autres arrivent.${waiting.length ? ` En attendant, ta sélection précédente reste plus bas.` : ""}`;
             })()
           : main.length - staleCount > 0
-            ? `${main.length - staleCount} offre${main.length - staleCount > 1 ? "s" : ""} pour toi, par niveau, les plus récentes d'abord.`
+            ? `${main.length - staleCount} offre${main.length - staleCount > 1 ? "s" : ""} pour toi${total >= 1000 ? `, retenue${main.length - staleCount > 1 ? "s" : ""} parmi les ${total.toLocaleString("fr-FR")} que Scout suit en ce moment` : ""}. Par niveau, les plus récentes d'abord.`
             : "Ta sélection apparaît ici dès que des offres correspondent à ta recherche."}
       </p>
 
