@@ -6,7 +6,9 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Scout",
     short_name: "Scout",
     description: "Toute ta recherche d'emploi dans un seul onglet.",
-    start_url: "/",
+    // Straight to the offers: through "/" the shortcut waited for one more page (the session check,
+    // then a redirect). Signed out, Offres sends to the home page itself.
+    start_url: "/offres",
     display: "standalone",
     background_color: "#fbfaf8",
     theme_color: "#17151f",

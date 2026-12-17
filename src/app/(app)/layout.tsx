@@ -13,10 +13,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { supabase, user } = await getUser();
   if (!user) redirect("/");
   // Both checks at once: every tab waits for them.
-  const [invited, { data: profile }, { data: apps }] = await Promise.all([
+  const [invited, { data: profile }, { data: apps }, { data: lastRun }] = await Promise.all([
     isInvited(user.email, user.id),
     supabase.from("profiles").select("display_name, onboarded_at, last_seen_at, criteria_version, updated_at").eq("id", user.id).single(),
     supabase.from("applications").select("stage, applied_at, interview_at, followed_up_at, created_at").eq("user_id", user.id),
+    createAdminClient().from("collection_runs").select("started_at").order("started_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (!invited) redirect("/invitation");
   if (!profile?.onboarded_at) redirect("/onboarding");
@@ -32,10 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // What is left to sort for the current search, for the sort that runs across the whole app.
   const version: number = profile.criteria_version ?? 0;
-  const [{ data: left }, { data: lastRun }] = await Promise.all([
-    supabase.rpc("pending_count", { p_user: user.id, p_version: version }),
-    createAdminClient().from("collection_runs").select("started_at").order("started_at", { ascending: false }).limit(1).maybeSingle(),
-  ]);
+  const { data: left } = await supabase.rpc("pending_count", { p_user: user.id, p_version: version });
   const pending = typeof left === "number" ? left : 0;
   // A collection that just ran sorts everyone's new offers itself: the visit does not do it a second
   // time, unless the search was just changed and is awaited.
