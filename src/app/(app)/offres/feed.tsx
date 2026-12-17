@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isExceptional, isJuniorOffer as isJunior, isStaleOffer, LEVEL_ORDER, type FeedItem } from "@/lib/domain/feed";
+import { isExceptional, isJuniorOffer as isJunior, isStaleOffer, KIND_ORDER, kindOf, type FeedItem, type Kind } from "@/lib/domain/feed";
 import { createClient } from "@/lib/supabase/browser";
-import type { Level } from "@/lib/domain/offer";
 import { rank } from "@/lib/scoring/judge";
 import { isFresh, placeLabel, STALE_DAYS } from "@/lib/format";
 import { OfferCard } from "@/components/offers/offer-card";
@@ -17,13 +16,14 @@ import { SortingBanner, useSortingProgress } from "@/components/sorting-progress
 import { EXCLUDED_PAGE, loadExcludedPage } from "@/lib/views/excluded";
 import { haystack, matchesSearch } from "@/lib/search";
 
-type Filter = "all" | Exclude<Level, "ecartee"> | "ecartees";
+type Filter = "all" | Exclude<Kind, "ecartee" | "plus"> | "ecartees";
 
 
 const LEVEL_FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "Toutes" },
   { key: "coeur", label: "Coups de cœur" },
   { key: "solide", label: "Solides" },
+  { key: "a_tenter", label: "À tenter" },
   { key: "tremplin", label: "Tremplins" },
   { key: "ecartees", label: "Écartées" },
 ];
@@ -33,6 +33,7 @@ const LEVEL_HELP: Partial<Record<Filter, string>> = {
   ecartees: "Chaque offre écartée affiche sa raison. Si une raison te semble fausse, c'est un réglage de Ma recherche à revoir.",
   coeur: "Le métier que tu vises, à ta portée : dans un secteur que tu préfères, chez une favorite ou ouvert aux juniors.",
   solide: "Le métier que tu vises, avec moins de chances ou dans un autre secteur.",
+  a_tenter: "Ton métier, mais l'offre attend un peu plus que ce que montre ton profil : à tenter si elle te plaît.",
   tremplin: "Un poste proche qui peut te mener au métier que tu vises.",
 };
 
@@ -87,6 +88,9 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
   const router = useRouter();
   // Optimistic local changes (save, pas pour moi) layered over server data.
   const [overrides, setOverrides] = useState<Record<string, Partial<FeedItem>>>({});
+  // "Postes plus expérimentés": offers of the person's own job set aside for experience alone, loaded on
+  // the first click (thousands of set-aside offers are looked through).
+  const [stretchItems, setStretchItems] = useState<FeedItem[] | null>(null);
   // "Écartées" can hold thousands of offers: loaded 100 at a time, only when that view is opened.
   const [excluded, setExcluded] = useState<{ items: FeedItem[]; loading: boolean; done: boolean }>({ items: [], loading: false, done: false });
   // With a search, the server looks through all of them (a company has hundreds), not only those loaded.
@@ -99,18 +103,27 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
     setExcluded((e) => ({ items: from === 0 ? rows : [...e.items, ...rows], loading: false, done: rows.length < EXCLUDED_PAGE }));
   }, [criteriaVersion, demo]);
   const items = useMemo(
-    () => [...initial, ...excluded.items].map((i) => (overrides[i.offer.id] ? { ...i, ...overrides[i.offer.id] } : i)),
-    [initial, excluded.items, overrides],
+    () => [...initial, ...(stretchItems ?? []), ...excluded.items.filter((e) => !stretchItems?.some((x) => x.offer.id === e.offer.id))].map((i) => (overrides[i.offer.id] ? { ...i, ...overrides[i.offer.id] } : i)),
+    [initial, stretchItems, excluded.items, overrides],
   );
   const [filter, setFilter] = useState<Filter>("all");
   const [freshOnly, setFreshOnly] = useState(false);
   const [juniorOnly, setJuniorOnly] = useState(false);
   const [showStale, setShowStale] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const toggleMore = () => {
+    setShowMore((v) => !v);
+    if (stretchItems) return;
+    fetch(`/api/stretch${demo ? "?demo=1" : ""}`)
+      .then((r) => r.json())
+      .then((d: { data?: FeedItem[] }) => setStretchItems(d.data ?? []))
+      .catch(() => setStretchItems([]));
+  };
   const [query, setQuery] = useState(initialQuery);
   const [drawn, setDrawn] = useState(BATCH);
   const drawMore = useCallback(() => setDrawn((n) => n + BATCH), []);
   // A new filter or search starts again from the top of its list.
-  const listKey = `${filter}|${query}|${freshOnly}|${juniorOnly}|${showStale}`;
+  const listKey = `${filter}|${query}|${freshOnly}|${juniorOnly}|${showStale}|${showMore}`;
   const [lastKey, setLastKey] = useState(listKey);
   if (lastKey !== listKey) {
     setLastKey(listKey);
@@ -146,13 +159,13 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
     return () => clearTimeout(t);
   }, [toast]);
 
-  const { main, outOfZone, elsewhere, set_aside, waiting } = useMemo(() => {
+  const { main, more, outOfZone, elsewhere, set_aside, waiting } = useMemo(() => {
     // Within a level, the newest first (applying early matters); fit breaks ties.
     const day = (i: FeedItem) => Math.floor(new Date(i.offer.published_at ?? i.offer.first_seen_at).getTime() / 86_400_000);
     // For someone starting out, offers open to a beginner (junior, 2 years at most).
     const open = (i: FeedItem) => (starter && isJunior(i) ? 0 : 1);
     // By level, then the most recent first, as the page says; on the same day, the offers open to a starter first.
-    const byRank = (a: FeedItem, b: FeedItem) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || day(b) - day(a) || open(a) - open(b) || rank(b, openness) - rank(a, openness);
+    const byRank = (a: FeedItem, b: FeedItem) => KIND_ORDER[kindOf(a)] - KIND_ORDER[kindOf(b)] || day(b) - day(a) || open(a) - open(b) || rank(b, openness) - rank(a, openness);
     // The previous search's selection, while the new one is sorted: shown apart, never counted, so the
     // counts only grow as new verdicts land.
     const live = items.filter((i) => !applied.has(i.offer.id));
@@ -160,10 +173,11 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
     return {
       waiting: live.filter((i) => i.previous && !i.dismissed && i.level !== "ecartee").sort(byRank),
       main: visible.filter((i) => i.level !== "ecartee" && !i.out_of_zone).sort(byRank),
+      more: visible.filter((i) => i.stretch).sort(byRank),
       outOfZone: visible.filter((i) => i.level !== "ecartee" && i.out_of_zone && isExceptional(i)).sort(byRank),
       // A search looks everywhere: an offer outside the zone is still the one the person may be looking for.
       elsewhere: visible.filter((i) => i.level !== "ecartee" && i.out_of_zone).sort(byRank),
-      set_aside: live.filter((i) => !i.previous && (i.dismissed || i.level === "ecartee" || (i.out_of_zone && !isExceptional(i)))),
+      set_aside: live.filter((i) => !i.previous && !(i.stretch && !i.dismissed) && (i.dismissed || i.level === "ecartee" || (i.out_of_zone && !isExceptional(i)))),
     };
   }, [items, openness, starter, applied]);
 
@@ -177,15 +191,17 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
   const q = fold(query.trim());
   const matches = (i: FeedItem) => !q || matchesSearch(haystack(i.offer), query);
 
-  const shown = main
+  // "Postes plus expérimentés", asked for: after the selection, in "Toutes" only.
+  const shown = [...main, ...(showMore && filter === "all" ? more : [])]
     .filter(matches)
-    .filter((i) => filter === "all" || filter === "ecartees" || i.level === filter)
+    .filter((i) => filter === "all" || filter === "ecartees" || kindOf(i) === filter)
     .filter((i) => showStale || !stale(i))
     .filter((i) => !freshOnly || isFresh(published(i)))
     .filter((i) => !juniorOnly || isJunior(i));
   // Counts per level follow the refinements, so each option says what it would show.
   const refined = main.filter(matches).filter((i) => (showStale || !stale(i)) && (!freshOnly || isFresh(published(i))) && (!juniorOnly || isJunior(i)));
-  const levelCount = (key: Filter) => (key === "all" ? refined.length : refined.filter((i) => i.level === key).length);
+  const levelCount = (key: Filter) => (key === "all" ? refined.length : refined.filter((i) => kindOf(i) === key).length);
+  const moreCount = more.filter(matches).filter((i) => (showStale || !stale(i)) && (!freshOnly || isFresh(published(i)))).length;
   const shownElsewhere = q ? elsewhere.filter(matches) : outOfZone;
   const searched = useRef(query.trim());
   const openExcluded = () => {
@@ -319,7 +335,8 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <div role="radiogroup" aria-label="Niveau" className="inline-flex flex-wrap gap-y-1 rounded-xl border border-line bg-surface p-1">
-            {LEVEL_FILTERS.map((f) => (
+            {/* A level with no offer is not offered (À tenter and Tremplins are often empty), unless chosen. */}
+            {LEVEL_FILTERS.filter((f) => f.key === "all" || f.key === "ecartees" || f.key === filter || levelCount(f.key) > 0).map((f) => (
               <button
                 key={f.key}
                 type="button"
@@ -347,12 +364,26 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
                 Inclure les +{STALE_DAYS} jours
               </Toggle>
             )}
+            {filter === "all" && !juniorOnly && (
+              <Toggle on={showMore} onClick={toggleMore}>
+                Postes plus expérimentés{stretchItems && <span className="opacity-60"> {moreCount}</span>}
+              </Toggle>
+            )}
           </div>
         ) : (
           <span />
         )}
         </div>
         {LEVEL_HELP[filter] && <p className="mt-2.5 text-sm text-muted">{LEVEL_HELP[filter]}</p>}
+        {showMore && filter === "all" && !juniorOnly && (
+          <p role="status" className="mt-2.5 text-sm text-muted">
+            {!stretchItems
+              ? "Scout cherche les offres de ton métier écartées seulement pour l'expérience…"
+              : moreCount > 0
+                ? "Ajoutées après ta sélection : ton métier, mais l'offre demande plus d'expérience que la tienne (3 ans de plus au maximum). À tenter si tes missions s'en rapprochent."
+                : "Aucune offre de ton métier n'est écartée seulement pour l'expérience en ce moment."}
+          </p>
+        )}
       </div>
 
       {!hasOffers && (
@@ -412,7 +443,7 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
               <h2 className="font-display text-2xl font-bold">Hors de ta zone</h2>
               <p className="mt-1 text-sm text-muted">{q ? "Elles correspondent à ta recherche, mais ailleurs que là où tu cherches." : "Gardées à part parce que tout le reste correspond très bien."}</p>
               <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
-                {shownElsewhere.filter((i) => filter === "all" || i.level === filter).map((item) => (
+                {shownElsewhere.filter((i) => filter === "all" || kindOf(i) === filter).map((item) => (
                   <OfferCard key={item.offer.id} item={item} favorite={favoriteIds.has(item.offer.company.id)} selected={item.offer.id === openId} {...handlers(item)} />
                 ))}
               </div>

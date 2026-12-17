@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isJuniorOffer, watchHint, withoutEngineCopies } from "@/lib/domain/feed";
+import { isJuniorOffer, kindOf, stretchHint, watchHint, withoutEngineCopies } from "@/lib/domain/feed";
 import { parseLocation, precisePlaces, zoneVerdict } from "@/lib/domain/geo";
 import { backedEstimate } from "@/lib/domain/signals";
 import { companyLabel, placeLabel } from "@/lib/format";
@@ -102,14 +102,31 @@ describe("une annonce relayée sous deux noms du même employeur", () => {
 
 describe("watchHint: why an offer of one's own job is not a Coup de cœur, on the card", () => {
   it("names the reason in a few words", () => {
-    expect(watchHint("tremplin", ["Niveau confirmé estimé d'après les missions : un recruteur attend sans doute 3 à 5 ans d'expérience."])).toBe("missions de niveau confirmé");
-    expect(watchHint("tremplin", ["Prérequis que ton profil ne montre pas : « Bac +5 en informatique »"])).toBe("un prérequis que ton profil ne montre pas");
-    expect(watchHint("solide", ["Demande 3 ans, toi 1 : à tenter si tes missions s'en rapprochent."])).toBe("3 ans d'expérience demandés");
-    expect(watchHint("solide", ["Annonce en anglais : une partie du travail se fera sans doute en anglais."])).toBe("une partie du travail en anglais");
+    expect(watchHint({ level: "tremplin", why: "Ton métier.", watch: ["Niveau confirmé estimé d'après les missions : un recruteur attend sans doute 3 à 5 ans d'expérience."] })).toBe("missions de niveau confirmé");
+    expect(watchHint({ level: "tremplin", why: "Ton métier.", watch: ["Prérequis que ton profil ne montre pas : « Bac +5 en informatique »"] })).toBe("un prérequis que ton profil ne montre pas");
+    expect(watchHint({ level: "solide", why: "Ton métier.", watch: ["Demande 3 ans, toi 1 : à tenter si tes missions s'en rapprochent."] })).toBe("3 ans d'expérience demandés");
+    expect(watchHint({ level: "solide", why: "Ton métier.", watch: ["Annonce en anglais : une partie du travail se fera sans doute en anglais."] })).toBe("une partie du travail en anglais");
   });
   it("says nothing for a Coup de cœur or an unknown note", () => {
-    expect(watchHint("coeur", ["Annonce en anglais : une partie du travail se fera sans doute en anglais."])).toBeNull();
-    expect(watchHint("tremplin", ["Autre chose"])).toBeNull();
-    expect(watchHint("tremplin", [])).toBeNull();
+    expect(watchHint({ level: "coeur", why: "Ton métier.", watch: ["Annonce en anglais : une partie du travail se fera sans doute en anglais."] })).toBeNull();
+    expect(watchHint({ level: "tremplin", why: "Ton métier.", watch: ["Autre chose"] })).toBeNull();
+    expect(watchHint({ level: "tremplin", why: "Ton métier.", watch: [] })).toBeNull();
+  });
+});
+
+describe("kindOf et stretchHint : ce que dit la carte", () => {
+  it("une offre de son métier rangée plus bas est « À tenter », une passerelle reste un Tremplin", () => {
+    expect(kindOf({ level: "tremplin", why: "Ton métier." })).toBe("a_tenter");
+    expect(kindOf({ level: "tremplin", why: "Une passerelle vers ton métier." })).toBe("tremplin");
+    expect(kindOf({ level: "coeur", why: "Ton métier, ouvert aux débutants." })).toBe("coeur");
+    expect(kindOf({ level: "ecartee", why: "Ton métier.", stretch: true })).toBe("plus");
+  });
+  it("les postes plus expérimentés : 3 ans d'écart au plus, jamais un intitulé senior", () => {
+    expect(stretchHint("3 ans d'expérience demandés, 1 de ton côté : un écart que les recruteurs comblent rarement.", 1)).toBe("3 ans d'expérience demandés");
+    expect(stretchHint("4 ans d'expérience demandés, 1 de ton côté : un écart que les recruteurs comblent rarement.", 1)).toBe("4 ans d'expérience demandés");
+    expect(stretchHint("5 ans d'expérience demandés, 1 de ton côté : un écart que les recruteurs comblent rarement.", 1)).toBeNull();
+    expect(stretchHint("L'offre demande une expérience significative : un recruteur la réserve à un profil confirmé, pas à un début de carrière.", 1)).toBe("une expérience significative demandée");
+    expect(stretchHint("Intitulé trop senior pour ton expérience (1 an).", 1)).toBeNull();
+    expect(stretchHint("Stage, un type de contrat que tu n'as pas retenu.", 1)).toBeNull();
   });
 });

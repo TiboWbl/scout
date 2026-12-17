@@ -6,7 +6,7 @@ import { OfferDecoder } from "./offer-decoder";
 import { ApplicationKit } from "./application-kit";
 import { ReportError } from "./report-error";
 import { CONTRACT_LABELS } from "@/lib/domain/criteria";
-import { fromCareerPage, type FeedItem } from "@/lib/domain/feed";
+import { fromCareerPage, kindOf, type FeedItem } from "@/lib/domain/feed";
 import { REMOTE_LABELS } from "@/lib/domain/offer";
 import { tintStyle } from "@/lib/design/color";
 import { freshness, placeLabel } from "@/lib/format";
@@ -138,7 +138,7 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
       <div className="flex-1 overflow-y-auto px-6 pb-6 pt-11 md:px-10">
         <div className="mx-auto max-w-3xl">
         <div className="flex justify-end">
-          <LevelBadge level={item.level} />
+          <LevelBadge level={item.level} kind={kindOf(item)} />
         </div>
         <h2 className="mt-2 font-display text-[28px] font-extrabold leading-[1.1] tracking-tight">{offer.title}</h2>
         <p className="mt-1.5 text-[15px] text-muted">
@@ -184,7 +184,7 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
         )}
 
         <OfferDecoder offer={offer} description={description} />
-        {item.level !== "ecartee" && <ApplicationKit offerId={offer.id} demo={Boolean(loadDescription)} />}
+        {(item.level !== "ecartee" || item.stretch) && <ApplicationKit offerId={offer.id} demo={Boolean(loadDescription)} />}
 
         <div className="mt-6 space-y-3 border-t border-line pt-5">
           {description === null && <p className="text-sm text-muted">Chargement de l&apos;annonce…</p>}
@@ -200,7 +200,7 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
             ) : b.kind === "list" ? (
               <ul key={i} className="list-disc space-y-1 pl-5 text-[15px] leading-relaxed">{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul>
             ) : (
-              <p key={i} className="max-w-[62ch] text-[15px] leading-relaxed">{b.text}</p>
+              <p key={i} className="text-[15px] leading-relaxed">{b.text}</p>
             ),
           )}
         </div>

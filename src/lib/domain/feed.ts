@@ -42,6 +42,9 @@ export type FeedItem = {
   scored_by: string;
   saved: boolean;
   dismissed: boolean;
+  // Set aside only because it asks more experience than the person has, in their own job: shown when
+  // they ask for "Postes plus expérimentés".
+  stretch?: boolean;
 };
 
 const OFFER_FIELDS =
@@ -108,6 +111,31 @@ export const NEW_PILL = "rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold
 
 export const LEVEL_ORDER: Record<Level, number> = { coeur: 0, solide: 1, tremplin: 2, ecartee: 3 };
 
+// What a card says it is. A Tremplin is a way in from a nearby job; an offer of the person's own job kept
+// lower because it asks more (confirmed missions, a prerequisite) is "À tenter", never a "Tremplin": for a
+// junior, a confirmed position is not a springboard (retour du 17 décembre 2026). "Plus expérimenté":
+// asked for on purpose, see `stretch`.
+export type Kind = "coeur" | "solide" | "a_tenter" | "tremplin" | "plus" | "ecartee";
+export const KIND_ORDER: Record<Kind, number> = { coeur: 0, solide: 1, a_tenter: 2, tremplin: 3, plus: 4, ecartee: 5 };
+export const KIND_LABELS: Record<Kind, string> = { coeur: "Coup de cœur", solide: "Solide", a_tenter: "À tenter", tremplin: "Tremplin", plus: "Plus expérimenté", ecartee: "Écartée" };
+export function kindOf(i: Pick<FeedItem, "level" | "why" | "stretch">): Kind {
+  if (i.stretch) return "plus";
+  if (i.level === "tremplin" && /^Ton métier/.test(i.why ?? "")) return "a_tenter";
+  return i.level;
+}
+
+// An offer of one's own job set aside for experience alone, near enough to be worth showing on request:
+// a gap of 3 years at most, experience only described, or missions read as senior. Its few words for the
+// card, or null. Senior titles stay out ("Lead", "Head of": another stage of a career).
+export function stretchHint(reason: string | null, years: number | null): string | null {
+  if (!reason) return null;
+  const gap = reason.match(/^(\d+) ans? d'expérience demandés?, (\d+) de ton côté/);
+  if (gap) return Number(gap[1]) - (years ?? Number(gap[2])) <= 3 ? `${gap[1]} ans d'expérience demandés` : null;
+  if (/^L'offre demande une expérience significative/.test(reason)) return "une expérience significative demandée";
+  if (/^Missions de niveau senior/.test(reason)) return "missions de niveau senior";
+  return null;
+}
+
 // "Seulement si exceptionnelle": an out-of-zone offer only surfaces when everything else is excellent.
 export function isExceptional(item: Pick<FeedItem, "level" | "score_interet" | "score_chances">) {
   return item.level === "coeur" && (item.score_interet ?? 0) >= 85 && (item.score_chances ?? 0) >= 70;
@@ -133,7 +161,10 @@ const HINTS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Annonce en anglais/, () => "une partie du travail en anglais"],
   [/annonce permanente/, () => "sans doute une annonce permanente"],
 ];
-export function watchHint(level: FeedItem["level"], watch: string[]): string | null {
+export function watchHint(item: Pick<FeedItem, "level" | "why" | "stretch" | "watch">): string | null {
+  const { level, watch } = item;
+  // Its hint was written when it was picked (see stretchHint).
+  if (item.stretch) return watch[0] ?? null;
   if (level !== "solide" && level !== "tremplin") return null;
   for (const w of watch)
     for (const [re, say] of HINTS) {

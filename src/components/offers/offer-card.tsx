@@ -6,7 +6,7 @@ import type { FeedItem } from "@/lib/domain/feed";
 import { REMOTE_LABELS } from "@/lib/domain/offer";
 import { tintStyle } from "@/lib/design/color";
 import { freshness, placeLabel } from "@/lib/format";
-import { isNewOffer, NEW_PILL, watchHint } from "@/lib/domain/feed";
+import { isNewOffer, kindOf, NEW_PILL, watchHint } from "@/lib/domain/feed";
 import { backedEstimate, experienceText } from "@/lib/domain/signals";
 import { CompanyLogo } from "@/components/company-logo";
 import { NopeIcon, SaveIcon } from "@/components/icons";
@@ -36,7 +36,7 @@ export function OfferCard({ item, favorite = false, selected, onOpen, onSave, on
   // On the card, only what is known, in a few words: the details are one click away.
   const shortExperience = experience?.replace(/^Non précisée · missions de niveau (\S+) \(estimé\)$/, "Niveau $1 (estimé)").replace(/^Non précisée$/, "").replace(/^(\d.*)$/, "Expérience : $1") || null;
   const salary = offer.salary_text ?? item.salary;
-  const hint = watchHint(item.level, item.watch);
+  const hint = watchHint(item);
 
   return (
     <article
@@ -67,7 +67,7 @@ export function OfferCard({ item, favorite = false, selected, onOpen, onSave, on
           {/* Published in the last 48 hours: applying early matters. */}
           {isNewOffer(offer) && <span className={NEW_PILL}>Nouveau</span>}
           {item.previous && <span className="rounded-full bg-pill-solid px-2 py-0.5 text-[11px] font-semibold text-muted" title="Verdict de ta recherche précédente, en attendant celui de la nouvelle">Recherche précédente</span>}
-          <LevelBadge level={item.level} />
+          <LevelBadge level={item.level} kind={kindOf(item)} />
         </span>
       </header>
 
