@@ -101,7 +101,7 @@ export async function POST(request: Request) {
     const names = ((asked ?? []) as unknown as { offer: { skills: { name: string }[] | null } | null }[]).flatMap((r) => (r.offer?.skills ?? []).map((sk) => sk.name));
     await supabase.from("profiles").update({ cv_skills: cvSkillsFrom(text, [...names, ...top.map((t) => t.name)]) }).eq("id", user.id);
 
-    // Kept to be read again later: the grid, the fixes, the rewrites and the comparison, never the CV itself.
+    // Kept to be read again: the grid, the fixes, the rewrites and the comparison, never the CV itself.
     const { data: saved } = await supabase
       .from("cv_analyses")
       .insert({
@@ -116,6 +116,8 @@ export async function POST(request: Request) {
       })
       .select("id, created_at")
       .single();
+    // Only the latest analysis is kept: the page opens on it, and an older reading has no use.
+    if (saved?.id) await supabase.from("cv_analyses").delete().eq("user_id", user.id).neq("id", saved.id);
     return NextResponse.json({ id: saved?.id ?? null, createdAt: saved?.created_at ?? null, result, suggestions, comparison, recruiter });
   } catch (error) {
     console.error("cv analysis failed:", (error as Error).name);

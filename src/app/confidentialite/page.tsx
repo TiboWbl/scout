@@ -18,10 +18,10 @@ export default function PrivacyPage() {
             <li>Ton compte Google : prénom, nom, adresse email et photo, pour te connecter. La date de ta dernière visite, pour savoir qui utilise encore Scout.</li>
             <li>Ta recherche : le texte que tu as écrit et les critères qui en sont tirés.</li>
             <li>
-              Ton CV, s&apos;il est fourni : le fichier est lu dans ton navigateur et n&apos;est jamais conservé. Scout n&apos;en garde qu&apos;un résumé (formation, expériences, compétences, langues), ainsi que le nom du fichier et la date de lecture. Une analyse de « Mon CV » garde le nom du fichier, la note, les corrections conseillées, la lecture recruteur et les quelques lignes dont une réécriture est proposée, ainsi que la liste des compétences que ton CV cite (pour « Mon marché ») ; jamais le CV entier. Tu peux supprimer chaque analyse.
+              Ton CV, s&apos;il est fourni : le fichier est lu dans ton navigateur et n&apos;est jamais conservé. Scout n&apos;en garde qu&apos;un résumé (formation, expériences, compétences, langues), ainsi que le nom du fichier et la date de lecture. La dernière analyse de « Mon CV » (la précédente est effacée à chaque nouvelle) garde le nom du fichier, la note, les corrections conseillées, la lecture recruteur et les quelques lignes dont une réécriture est proposée, ainsi que la liste des compétences que ton CV cite (pour « Mon marché ») ; jamais le CV entier.
             </li>
             <li>Ce que tu fais dans Scout : offres sauvegardées ou écartées (avec la raison), candidatures suivies (dates, contact, notes), entreprises favorites, et les textes que tu demandes à Scout de préparer (message, lettre de motivation, préparation d&apos;entretien).</li>
-            <li>Les chiffres de ton marché (compétences demandées par les offres de ton métier), calculés chaque jour : seulement des totaux. Si tu partages la carte de ton marché, elle ne contient rien de ton CV.</li>
+            <li>Les chiffres de ton marché (compétences demandées par les offres de ton métier), calculés chaque jour : seulement des totaux.</li>
           </ul>
         </section>
 

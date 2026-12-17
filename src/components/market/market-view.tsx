@@ -4,9 +4,8 @@ import { Criteria } from "@/lib/domain/criteria";
 import type { Insight, MarketInsights } from "@/lib/market/advice";
 import { job, otherRoles } from "@/lib/market/store";
 import { marketPage } from "@/lib/market/view";
-import { CompaniesBlock, ContractsBlock, ExperienceBlock, RemoteBlock, SalaryBlock } from "./blocks";
+import { CompaniesBlock, ExperienceBlock, SalaryBlock } from "./blocks";
 import { MarketSkills } from "./skills";
-import { ShareMarket } from "./share";
 
 // Below this, one offer moves a share by a point or more: counts are shown beside the shares.
 const SMALL_MARKET = 100;
@@ -32,7 +31,6 @@ export async function MarketView({ db, userId, base = "", metier }: { db: Supaba
   }
   const { today: m, trend, since, insights, cvKnown } = page;
   const first = role ? job(sought?.targetRoles[0] ?? "") || m.role : m.role;
-  const demoCard = base ? ((await db.from("market_cards").select("id").eq("profile_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle()).data?.id as string | undefined) : undefined;
   return (
     <div className="px-1 pb-16 pt-3 md:px-2">
       {others.length > 0 && (
@@ -74,7 +72,6 @@ export async function MarketView({ db, userId, base = "", metier }: { db: Supaba
             </p>
           )}
         </div>
-        {role ? null : base ? demoCard && <ShareMarket demoCard={demoCard} /> : <ShareMarket />}
       </div>
 
       {insights.coverage.of > 0 &&
@@ -103,8 +100,6 @@ export async function MarketView({ db, userId, base = "", metier }: { db: Supaba
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         <ExperienceBlock m={m} />
         <SalaryBlock m={m} />
-        <ContractsBlock m={m} />
-        <RemoteBlock m={m} />
       </div>
 
       <div className="mt-10">

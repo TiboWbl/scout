@@ -7,9 +7,6 @@ import type { AtsResult } from "@/lib/cv/ats";
 import type { Level } from "@/lib/domain/offer";
 import { LevelBadge } from "@/components/level-badge";
 import { readCv } from "@/lib/cv/extract";
-import { createClient } from "@/lib/supabase/browser";
-import { TrashIcon } from "@/components/icons";
-import { useConfirm } from "@/components/confirm";
 
 export type HistoryRow = { id: string; created_at: string; filename: string; total: number; result: AtsResult | null; suggestions: Suggestion[]; comparison: Comparison | null; recruiter: Recruiter | null };
 export type OfferOption = { id: string; title: string; company: string; place: string | null; level: Level; tracked: boolean };
@@ -22,7 +19,7 @@ export type Analysis = { id: string | null; createdAt: string | null; filename: 
 const tone = (ratio: number) => (ratio >= 0.8 ? "bg-success" : ratio >= 0.5 ? "bg-brand" : "bg-warn");
 const date = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
 
-// `demo`: the public demo, on Camille's fictional CV. Same page; analysing and deleting need an account.
+// `demo`: the public demo, on Camille's fictional CV. Same page; analysing needs an account.
 export function CvCheck({ history, offers, initialOfferId, demo = false, marketKeywords = [] }: { history: HistoryRow[]; offers: OfferOption[]; initialOfferId: string | null; demo?: boolean; marketKeywords?: string[] }) {
   const base = demo ? "/demo" : "";
   const router = useRouter();
@@ -32,28 +29,11 @@ export function CvCheck({ history, offers, initialOfferId, demo = false, marketK
   const [offerId, setOfferId] = useState(initialOfferId && offers.some((o) => o.id === initialOfferId) ? initialOfferId : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The demo opens on Camille's latest analysis.
+  // The page opens on the latest analysis (Camille's in the demo): one CV, one reading, no list of past ones.
   const [analysis, setAnalysis] = useState<Analysis | null>(() => {
-    const h = demo ? history[0] : null;
+    const h = history[0];
     return h?.result ? { id: h.id, createdAt: h.created_at, filename: h.filename, result: h.result, suggestions: h.suggestions ?? [], comparison: h.comparison, recruiter: h.recruiter ?? null, text: null } : null;
   });
-  const [rows, setRows] = useState(history);
-  const { confirm, dialog } = useConfirm();
-  // Fresh server data (after a refresh) replaces the list kept in memory.
-  const [lastHistory, setLastHistory] = useState(history);
-  if (lastHistory !== history) {
-    setLastHistory(history);
-    setRows(history);
-  }
-
-  async function removeSaved(id: string) {
-    if (!(await confirm({ title: "Supprimer cette analyse ?", detail: "Elle disparaît de ton historique, sans retour possible." }))) return;
-    setRows((r) => r.filter((h) => h.id !== id));
-    if (analysis?.id === id) setAnalysis(null);
-    await createClient().from("cv_analyses").delete().eq("id", id);
-    router.refresh();
-  }
-
   // The PDF is shown from the browser's memory, next to what an ATS reads; it is never uploaded.
   useEffect(() => {
     if (!file) return;
@@ -77,8 +57,7 @@ export function CvCheck({ history, offers, initialOfferId, demo = false, marketK
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? "L'analyse n'a pas abouti, réessaie.");
       setAnalysis({ ...data, filename: chosen.name, text });
-      setRows((r) => [{ id: data.id, created_at: data.createdAt, filename: chosen.name, total: data.result.total, result: data.result, suggestions: data.suggestions, comparison: data.comparison, recruiter: data.recruiter }, ...r].filter((h) => h.id));
-      // The page kept in the browser cache must list this analysis when the person comes back.
+      // The page kept in the browser cache must open on this analysis when the person comes back.
       router.refresh();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "Ce PDF ne se lit pas bien. Essaie une autre version.");
@@ -141,81 +120,26 @@ export function CvCheck({ history, offers, initialOfferId, demo = false, marketK
         <span aria-hidden className="text-2xl">→</span>
       </Link>
 
-      {rows.length > 0 && (
-        <section className="mt-12">
-          <h2 className="font-display text-2xl font-bold">Tes analyses</h2>
-          <ul className="mt-4 space-y-2">
-            {rows.map((h) => (
-              // The whole row reacts (and grows a little): it is one thing to open.
-              <li
-                key={h.id}
-                className={`group flex items-center gap-2 rounded-2xl border bg-surface p-2 transition-transform duration-150 hover:scale-[1.01] hover:border-ink hover:shadow-md ${analysis?.id === h.id ? "border-ink" : "border-line"}`}
-              >
-                <Link href={`${base}/cv/analyses/${h.id}`} className="grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1fr)_7rem_2.5rem] items-center gap-3 rounded-xl px-2 py-1.5 text-left text-sm">
-                  <span className="text-muted">{date(h.created_at)}</span>
-                  <span className="truncate font-medium">{h.filename || "CV"}</span>
-                  <span className="h-2.5 overflow-hidden rounded-full bg-pill-solid">
-                    <span className={`block h-full rounded-full ${tone(h.total / 100)}`} style={{ width: `${h.total}%` }} />
-                  </span>
-                  <span className="text-right font-semibold tabular-nums">{h.total}</span>
-                </Link>
-                {!demo && (
-                <button
-                  type="button"
-                  onClick={() => removeSaved(h.id)}
-                  aria-label={`Supprimer l'analyse du ${date(h.created_at)}`}
-                  title="Supprimer cette analyse"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[#d14343] hover:bg-[#d14343]/10"
-                >
-                  <TrashIcon className="h-[18px] w-[18px]" />
-                </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {dialog}
     </div>
   );
 }
 
 export const READY_SCORE = 88;
 
-// A section shown open, or folded away when the CV is ready: optional, never presented as a fix. Folded,
-// it reads as a button that says what it holds.
-function Fold({ ready, title, detail, children }: { ready: boolean; title: string; detail: string; children: React.ReactNode }) {
-  if (!ready)
-    return (
-      <section className="rounded-[22px] border border-line bg-surface p-5 md:p-6">
-        <h2 className="font-display text-xl font-bold">{title}</h2>
-        {children}
-      </section>
-    );
+// A section of fixes, shown only while the CV is not ready.
+function Fixes({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <details className="group rounded-[22px] border border-line bg-surface">
-      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-[22px] p-5 hover:bg-pill-solid md:px-6 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg font-bold">{title}</span>
-          <span className="block text-[13.5px] text-muted">{detail}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-pill-solid px-3 py-1.5 text-[13px] font-semibold group-hover:bg-surface">
-          <span className="group-open:hidden">Voir</span>
-          <span className="hidden group-open:inline">Masquer</span>
-          <svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5 transition-transform duration-200 group-open:rotate-180">
-            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </span>
-      </summary>
-      <div className="px-5 pb-5 md:px-6 md:pb-6">{children}</div>
-    </details>
+    <section className="rounded-[22px] border border-line bg-surface p-5 md:p-6">
+      <h2 className="font-display text-xl font-bold">{title}</h2>
+      {children}
+    </section>
   );
 }
 
 export function Results({ analysis, pdfUrl, marketKeywords = [] }: { analysis: Analysis; pdfUrl: string | null; marketKeywords?: string[] }) {
   const { result, suggestions, comparison, recruiter, text } = analysis;
-  // A CV can be finished: past this score, what is left is optional fine-tuning, folded away, so the
-  // person stops rewriting it every day.
+  // A CV can be finished: past this score, the optional fine-tuning is not shown at all, so the person
+  // stops rewriting it every day.
   const ready = result.total >= READY_SCORE;
   // The role's keywords are Mon marché's twelve skills: an analysis checked against another list says
   // so, instead of disagreeing with Mon marché.
@@ -311,16 +235,8 @@ export function Results({ analysis, pdfUrl, marketKeywords = [] }: { analysis: A
         ) : null;
       })()}
 
-      {result.categories.some((c) => c.checks.some((k) => !k.ok)) && (
-      <Fold
-        ready={ready}
-        title={ready ? "Réglages facultatifs" : "Test ATS : ce qui te fait perdre des points"}
-        detail={(() => {
-          const open = result.categories.flatMap((c) => c.checks).filter((k) => !k.ok);
-          const points = open.reduce((n, k) => n + k.max - k.points, 0);
-          return `${open.length} réglage${open.length > 1 ? "s" : ""} · jusqu'à ${points} point${points > 1 ? "s" : ""} de plus, si c'est vrai pour toi`;
-        })()}
-      >
+      {!ready && result.categories.some((c) => c.checks.some((k) => !k.ok)) && (
+      <Fixes title="Test ATS : ce qui te fait perdre des points">
         <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
           {result.categories.filter((c) => c.checks.some((k) => !k.ok)).map((c) => (
             <div key={c.key}>
@@ -350,8 +266,7 @@ export function Results({ analysis, pdfUrl, marketKeywords = [] }: { analysis: A
             </div>
           ))}
         </div>
-      </Fold>
-
+      </Fixes>
       )}
 
       {recruiter && (recruiter.atouts.length > 0 || recruiter.manques.length > 0 || recruiter.conseils.length > 0) && (
@@ -435,8 +350,8 @@ export function Results({ analysis, pdfUrl, marketKeywords = [] }: { analysis: A
         </section>
       )}
 
-      {suggestions.length > 0 && (
-      <Fold ready={ready} title={ready ? "Lignes que tu pourrais encore affiner" : "Lignes à renforcer"} detail={`${suggestions.length} proposition${suggestions.length > 1 ? "s" : ""} de réécriture, à prendre ou à laisser`}>
+      {!ready && suggestions.length > 0 && (
+      <Fixes title="Lignes à renforcer">
           <ul className="mt-4 space-y-4">
             {suggestions.map((s) => (
               <li key={s.ligne} className="text-[14px]">
@@ -449,7 +364,7 @@ export function Results({ analysis, pdfUrl, marketKeywords = [] }: { analysis: A
             ))}
           </ul>
           <p className="mt-3 text-[13px] text-muted">Remplace [chiffre] par tes vrais résultats.</p>
-      </Fold>
+      </Fixes>
       )}
 
       {text !== null && (

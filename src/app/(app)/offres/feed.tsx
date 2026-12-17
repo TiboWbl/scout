@@ -168,7 +168,6 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
   }, [items, openness, starter, applied]);
 
   // Model-set-aside offers are counted server-side; dismissed and out-of-zone ones are already here.
-  const excludedTotal = excludedCount + set_aside.filter((i) => i.level !== "ecartee").length;
 
   const published = (i: FeedItem) => i.offer.published_at ?? i.offer.first_seen_at;
   const stale = (i: FeedItem) => isStaleOffer(i.offer);
@@ -329,8 +328,9 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
                 onClick={() => (f.key === "ecartees" ? openExcluded() : setFilter(f.key))}
                 className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${filter === f.key ? "bg-button text-button-ink" : "text-muted hover:text-ink"}`}
               >
-                {f.label}{" "}
-                <span className={filter === f.key ? "opacity-70" : "opacity-60"}>{f.key === "ecartees" ? excludedTotal.toLocaleString("fr-FR") : levelCount(f.key)}</span>
+                {f.label}
+                {/* Écartées has no count: thousands of offers for another job say nothing useful. */}
+                {f.key !== "ecartees" && <span className={filter === f.key ? "opacity-70" : "opacity-60"}> {levelCount(f.key)}</span>}
               </button>
             ))}
           </div>
