@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Static design mockups, not application code.
     "design/**", "scripts/_*",
+    // Local measures, never versioned.
+    ".tmp/**",
   ]),
 ]);
 

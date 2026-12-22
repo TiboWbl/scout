@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CONTRACT_LABELS, Criteria, CvSummary } from "@/lib/domain/criteria";
 import type { Place, Remote } from "@/lib/domain/offer";
-import { chancesCap, gapLimit, gapReason, prefilter, STARTER_YEARS } from "./prefilter";
+import { chancesCap, gapLimit, gapReason, prefilter, STARTER_YEARS, WORDED_REASON } from "./prefilter";
 import { completeOffers, isExcerptOnly } from "@/lib/collect/complete";
 
 // Starting out (2 years or less), a crush is first a company that looks for this profile: the offer opens
@@ -58,10 +58,12 @@ export const languageReason = (l: { language: string; quote: string }) => `L'off
 const TITLE_REASON = "L'intitulé ne correspond à aucun de tes métiers ni de tes passerelles.";
 // When the title rule last changed: exclusions by title given before are read again.
 const TITLE_RULES_AT = "2026-11-04T17:49:00Z";
+// Same thing for the seniority read in a title or in the words of the text.
+const SENIORITY_RULES_AT = "2026-12-22T16:56:00Z";
 // When the sort's rules (lib/scoring/rules) last changed: verdicts given before are given again, rules
 // being instant and free. Without it, a fixed rule only reached offers sorted after the fix ("Médecin du
 // travail" kept as a way in at a favourite company). Move it forward with every change of the rules.
-export const SORT_RULES_AT = "2026-12-17T12:12:00Z";
+export const SORT_RULES_AT = "2026-12-22T16:56:00Z";
 export const INVENTED_REASON = "L'intitulé ressemble à ton métier, mais l'offre décrit un autre métier.";
 export const EXCERPT_REASON = "Annonce incomplète : Scout n'a pu en lire qu'un extrait, il ne juge pas une offre sans l'avoir lue en entier.";
 import { precisePlaces } from "@/lib/domain/geo";
@@ -171,11 +173,23 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
       .eq("user_id", userId)
       .eq("criteria_version", version)
       .eq("scored_by", "prefilter")
-      .eq("excluded_reason", TITLE_REASON)
-      .lt("created_at", TITLE_RULES_AT)
+      .or(`and(excluded_reason.eq."${TITLE_REASON}",created_at.lt.${TITLE_RULES_AT}),and(excluded_reason.like."Intitulé trop senior*",created_at.lt.${SENIORITY_RULES_AT}),and(excluded_reason.eq."${WORDED_REASON}",created_at.lt.${SENIORITY_RULES_AT})`)
       .limit(3000);
+    // Set aside for its contract, which a later collection read better: the contract is now one sought.
+    const { data: corrected } =
+      criteria.contracts.length > 0
+        ? await db
+            .from("offer_scores")
+            .select("offer_id, offer:offers!inner(contract)")
+            .eq("user_id", userId)
+            .eq("criteria_version", version)
+            .eq("scored_by", "prefilter")
+            .like("excluded_reason", "%un type de contrat que tu n'as pas retenu.")
+            .in("offer.contract", criteria.contracts)
+            .limit(1000)
+        : { data: [] };
     const queued = new Set(unscored.map((o) => o.id));
-    const ids = (stale ?? []).map((r) => r.offer_id as string).filter((id) => !queued.has(id));
+    const ids = [...(stale ?? []), ...(corrected ?? [])].map((r) => r.offer_id as string).filter((id) => !queued.has(id));
     for (let i = 0; i < ids.length; i += 300) {
       const { data } = await db.from("offers").select("id, title, location_raw, places, remote, remote_scope, contract, experience_min_years, experience_level, company_id, has_description, company:companies(name)").is("archived_at", null).in("id", ids.slice(i, i + 300));
       unscored.push(...((data ?? []) as unknown as LightOffer[]));
@@ -522,14 +536,19 @@ export function scoreRow(
   }
   // No years anywhere: the missions' level weighs as an estimate (confirmé ≈ 3 years, senior ≈ 5).
   if (knownYears === null && found === null && seniority && experienceYears !== null) effectiveGap = Math.max(effectiveGap, (seniority === "senior" ? 5 : seniority === "confirme" ? 3 : 0) - experienceYears);
-  // Missions of a senior level (read by the model) are out of reach for someone starting out.
-  if (seniority === "senior" && experienceYears !== null && experienceYears <= STARTER_YEARS)
+  // Missions of a senior level (read by the model) are out of reach for someone starting out. Years written
+  // within reach win over that estimate: "2 ans d'expérience" is what the employer asks, "senior" is a guess
+  // that set aside dozens of good offers. The offer stays, Solide at best, and says so.
+  const written = knownYears ?? found;
+  const autonomous = seniority === "senior" && experienceYears !== null && experienceYears <= STARTER_YEARS;
+  const withinReach = written !== null && experienceYears !== null && written - experienceYears < gapLimit(experienceYears);
+  if (autonomous && !withinReach)
     return { ...base, offer_id: offerId, out_of_zone: outOfZone, ...rest, level: "ecartee", excluded_reason: "Missions de niveau senior (autonomie, encadrement, périmètre) : un recruteur les confie à un profil expérimenté.", scored_by: "llm" };
   // A crush is a match within reach: 2 years or more above the person's experience is Solide at best.
-  let level = rest.level === "coeur" && effectiveGap >= 2 ? "solide" : rest.level;
+  let level = rest.level === "coeur" && (effectiveGap >= 2 || autonomous) ? "solide" : rest.level;
   // Two years more written in the offer: a stretch, worth a try, not a solid match.
   const statedYears = knownYears ?? found;
-  let watch = rest.watch;
+  let watch = autonomous && level !== "ecartee" ? ["Missions assez autonomes : mets en avant un projet que tu as mené de bout en bout.", ...rest.watch].slice(0, 2) : rest.watch;
   if (statedYears !== null && experienceYears !== null && statedYears - experienceYears >= 2) {
     if (level === "coeur" || level === "solide") level = "tremplin";
     watch = [`Demande ${statedYears} ans, toi ${experienceYears} : à tenter si tes missions s'en rapprochent.`, ...watch.filter((w) => !/ans d'expérience|expérience demandée/i.test(w))].slice(0, 2);

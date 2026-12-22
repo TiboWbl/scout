@@ -38,6 +38,10 @@ export function detectContract(title: string, explicit?: string | null, descript
   // A title saying "Intern" or "Alternance" beats a generic "Full-time" ATS field.
   const t = norm(title);
   for (const [re, contract] of CONTRACT_PATTERNS) if (contract !== "cdi" && re.test(t)) return contract;
+  // One field listing several contracts ("Full-time job / Internship / Apprenticeship"): the permanent
+  // job is on offer, the others are other ways in.
+  const listed = norm(explicit ?? "").split(/\s*[/|,;]\s*/);
+  if (listed.length > 1 && listed.some((p) => /^(cdi|permanent|full[- ]time job|contrat a duree indeterminee)$/.test(p))) return "cdi";
   for (const text of [explicit ?? "", title]) {
     const n = norm(text);
     if (!n) continue;
@@ -178,10 +182,16 @@ const SENIOR_TITLE = /\b(senior|sr|lead|head|principal|staff|director|directeur|
 const JUNIOR_WORD = /\b(junior|jr)\b/i;
 export const backedEstimate = <T extends string | null | undefined>(title: string, estimate: T): T | "confirme" | "junior" => (estimate && JUNIOR_WORD.test(title) ? "junior" : estimate === "senior" && !SENIOR_TITLE.test(title) ? "confirme" : estimate);
 
+const JUNIOR_TITLE = /\b(junior|jr|jeunes? diplomee?s?|debutante?s?)\b/;
+export const isJuniorTitle = (title: string) => JUNIOR_TITLE.test(norm(title));
+
 // Minimum experience an intitulé implies, used only as a coarse, safe gate.
 export function titleSeniorityYears(title: string): number {
   // "V.I.E" is a contract, not the level V ("Engineer V").
   const n = norm(title.replace(/V\.I\.E\.?|\bVIE\b/g, " "));
+  // A title that says "junior" is junior, whatever else it names: "Consultant·e Junior - CTO Advisory" is
+  // the practice it belongs to, not the post of a CTO.
+  if (JUNIOR_TITLE.test(n)) return 0;
   if (/\b(vp|vice[- ]president|chief|cpo|cto|director|directeur|directrice|head of|head)\b/.test(n)) return 8;
   if (/\b(principal|staff|group product manager)\b/.test(n)) return 7;
   // People-management roles need experience whatever the field.

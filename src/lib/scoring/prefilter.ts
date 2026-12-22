@@ -2,7 +2,7 @@ import type { Criteria } from "@/lib/domain/criteria";
 import { CONTRACT_LABELS } from "@/lib/domain/criteria";
 import { zoneVerdict } from "@/lib/domain/geo";
 import type { Place, Remote } from "@/lib/domain/offer";
-import { EXPERIENCED_YEARS, titleSeniorityYears } from "@/lib/domain/signals";
+import { EXPERIENCED_YEARS, isJuniorTitle, titleSeniorityYears } from "@/lib/domain/signals";
 
 // Hard constraints are gates, never points: an offer that breaks one is set aside, whatever
 // its other qualities. Only safe exclusions live here; everything else is the LLM's job.
@@ -90,9 +90,11 @@ export function prefilter(offer: GateInput, criteria: Criteria, experienceYears:
     if (required !== null && required - experienceYears >= gapLimit(experienceYears)) {
       return { pass: false, reason: gapReason(required, experienceYears) };
     }
-    if (required === null && offer.experience_level === "experienced" && experienceYears <= STARTER_YEARS) return { pass: false, reason: WORDED_REASON };
+    // "Solide expérience" somewhere in the text of a post titled "junior": the title wins.
+    const experienced = offer.experience_level === "experienced" && !isJuniorTitle(offer.title);
+    if (required === null && experienced && experienceYears <= STARTER_YEARS) return { pass: false, reason: WORDED_REASON };
     // "Expérience significative" without a number counts as a few years asked.
-    const worded = required === null && offer.experience_level === "experienced" ? EXPERIENCED_YEARS : 0;
+    const worded = required === null && experienced ? EXPERIENCED_YEARS : 0;
     experienceGap = Math.max(0, implied - experienceYears, (required ?? 0) - experienceYears, worded - experienceYears);
   }
 

@@ -84,6 +84,18 @@ describe("contrat, séniorité, expérience", () => {
     expect(detectContract("Product Manager", null, "Profil : première expérience (stage ou alternance acceptés). CDI.")).toBe("cdi");
     expect(detectContract("Product Manager", null, "Profil : première expérience en stage appréciée.")).toBe("unknown");
   });
+  it("un champ qui liste plusieurs contrats, dont un poste permanent, est un CDI", () => {
+    expect(detectContract("Technical Product Manager - Junior", "Full-time job / Internship / Apprenticeship")).toBe("cdi");
+    expect(detectContract("Product Assistant", "Internship / Full-time")).toBe("stage");
+  });
+  it("un intitulé junior l'emporte sur les autres mots de l'intitulé et du texte", () => {
+    expect(titleSeniorityYears("Consultant·e Junior en Transformation Digitale - CTO Advisory")).toBe(0);
+    expect(titleSeniorityYears("CTO")).toBe(8);
+    expect(titleSeniorityYears("Associate Director")).toBe(8);
+    const junior = { ...paris, title: "Product Manager Junior", contract: "cdi", experience_level: "experienced" as const };
+    expect(prefilter(junior, PROFILE, 1).pass).toBe(true);
+    expect(prefilter({ ...junior, title: "Product Manager" }, PROFILE, 1).pass).toBe(false);
+  });
   it("écarte un contrat non retenu, garde un contrat inconnu", () => {
     expect(prefilter({ ...paris, title: "PM", contract: "stage" }, PROFILE, 1).pass).toBe(false);
     expect(prefilter({ ...paris, title: "PM", contract: "unknown" }, PROFILE, 1).pass).toBe(true);
@@ -320,6 +332,15 @@ describe("écart d'expérience après le jugement : où la personne peut être p
   it("1 an de plus : inchangé", async () => {
     const { scoreRow } = await import("@/lib/scoring/engine");
     expect(scoreRow({ user_id: "u", criteria_version: 1 }, "o", false, 1, judged, 1, 2, null).level).toBe("solide");
+  });
+  it("2 ans écrits l'emportent sur des missions estimées senior ; sans chiffre à portée, écartée", async () => {
+    const { scoreRow } = await import("@/lib/scoring/engine");
+    const senior = { ...(judged as object), level: "coeur" as const, seniority: "senior" as const, experience_years: null } as never;
+    const at = (years: number | null) => scoreRow({ user_id: "u", criteria_version: 1 }, "o", false, 0, senior, 1, years, null);
+    expect(at(2).level).toBe("solide");
+    expect((at(2).watch as string[])[0]).toContain("autonomes");
+    expect(at(3).level).toBe("ecartee");
+    expect(at(null).level).toBe("ecartee");
   });
 });
 

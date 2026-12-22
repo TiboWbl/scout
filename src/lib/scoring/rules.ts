@@ -81,6 +81,20 @@ export function missingMust(musts: StoredFacts["musts"], cv: CvSummary | null): 
 const MAKES_FOOD = /^(fabri|produc|marque)[^.]*\b(confiserie|chewing|bonbon|chocolat|biscuit|boisson|produits? (alimentaire|laitier)|epicerie)/;
 export const sectorOf = (f: Pick<StoredFacts, "sector">, product?: string | null) => (product && MAKES_FOOD.test(fold(product)) ? "alimentation" : (f.sector ?? "autre"));
 
+// Setting an offer aside needs more than the small model's guess: it files a legal software, a payment
+// app and a classifieds site under "commerce". When the company's own line is known, it must name the
+// avoided sector too. A consultancy lists its clients' sectors: that is not its own.
+const SELLS = /\b(magasins?|boutiques?|enseignes?|vente (de|d|en ligne)|vend|grands? magasins?)\b/;
+const SOFTWARE = /^\W*(saas|logiciels?|plateforme saas|solution de paiement)\b/;
+export function avoidedSector(code: string, product: string | null | undefined, avoided: Set<string>): boolean {
+  if (!avoided.has(code)) return false;
+  if (!product) return true;
+  const said = sectorCodes([product]);
+  if (/^\W*(cabinet|societe|agence)?\W*(de )?(conseil|consulting)\b|^\W*esn\b/.test(fold(product))) return code === "conseil";
+  if (code === "commerce_ecommerce" && SELLS.test(fold(product)) && !SOFTWARE.test(fold(product))) return true;
+  return [...said].some((c) => avoided.has(c));
+}
+
 export type RuleContext = { criteria: Criteria; cv: CvSummary | null; experienceYears: number | null; family: Family | null; priority: Set<string>; accepted: Set<string>; avoided: Set<string> };
 
 export function ruleContext(criteria: Criteria, cv: CvSummary | null, experienceYears: number | null, family: Family | null): RuleContext {
@@ -117,7 +131,7 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
   const trap = titleNames && !jobNames && !shortened && otherFamily && job ? `L'intitulé ressemble à ton métier, mais les missions sont celles d'un autre métier : ${job}.` : null;
 
   const code = sectorOf(f, offer.product);
-  const sector = ctx.avoided.has(code) ? "a_eviter" : ctx.priority.has(code) ? "prioritaire" : ctx.accepted.has(code) ? "accepte" : ctx.priority.size + ctx.accepted.size === 0 ? "accepte" : "autre";
+  const sector = avoidedSector(code, offer.product, ctx.avoided) ? "a_eviter" : ctx.priority.has(code) ? "prioritaire" : ctx.accepted.has(code) ? "accepte" : ctx.priority.size + ctx.accepted.size === 0 ? "accepte" : "autre";
   // A favourite company never makes another job a way in: the family read by a small model is not reliable
   // enough ("Médecin du travail" read as "produit"). The title or the real job must name the role or a bridge.
 

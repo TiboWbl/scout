@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Criteria, CvSummary } from "@/lib/domain/criteria";
 import { DEMO_CRITERIA } from "@/lib/demo";
 import { isStaleOffer } from "@/lib/domain/feed";
-import { roleFamily, ruleContext, ruleJudgement, sectorCodes, sectorOf, type StoredFacts } from "@/lib/scoring/rules";
+import { avoidedSector, roleFamily, ruleContext, ruleJudgement, sectorCodes, sectorOf, type StoredFacts } from "@/lib/scoring/rules";
 
 // Fictional profiles and offers: the traps the model used to catch, caught now by rules on read facts.
 const pm = Criteria.parse({ targetRoles: ["Product Manager"], bridgeRoles: ["Product Owner"], sectorsPriority: ["Santé"], sectorsAvoid: ["Paris sportifs"], experienceYears: 1 });
@@ -37,6 +37,16 @@ describe("tri par règles", () => {
   });
   it("un secteur évité écarte l'offre", () => {
     expect(ruleJudgement(offer("Product Manager"), facts({ sector: "jeux_argent" }), false, ctx).level).toBe("ecartee");
+  });
+  it("un secteur évité doit être confirmé par ce que fait l'entreprise, quand on le sait", () => {
+    const avoid = sectorCodes(["Retail"]);
+    expect(avoidedSector("commerce_ecommerce", "SaaS de gestion juridique pour entrepreneurs", avoid)).toBe(false);
+    expect(avoidedSector("commerce_ecommerce", "Site e-commerce d'équipement de la maison", avoid)).toBe(true);
+    expect(avoidedSector("commerce_ecommerce", "Cabinet de conseil digital pour le luxe et le retail", avoid)).toBe(false);
+    expect(avoidedSector("commerce_ecommerce", "Conception et vente d'articles de sport, en magasin et en ligne", avoid)).toBe(true);
+    expect(avoidedSector("commerce_ecommerce", "Plateforme de vente entre particuliers", avoid)).toBe(false);
+    expect(avoidedSector("commerce_ecommerce", null, avoid)).toBe(true);
+    expect(avoidedSector("logiciel_saas", "Logiciel de caisse pour le commerce", avoid)).toBe(false);
   });
   it("un diplôme exigé que le CV ne montre pas : tremplin au mieux, et dit", () => {
     const j = ruleJudgement(offer("Product Manager"), facts({ sector: "sante", musts: [{ quote: "Diplôme d'infirmier d'État exigé", kind: "diplome" }] }), false, ctx);
