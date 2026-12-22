@@ -20,10 +20,12 @@ const SOURCE_LABELS: Record<string, string> = {
   digitalrecruiters: "DigitalRecruiters",
   welcomekit: "Welcome Kit",
   site: "Sites carrière",
+  taleez: "Taleez",
+  makesense: "Jobs that makesense",
   workday: "Workday",
   careerjet: "Careerjet",
 };
-const ORIGIN_LABELS: Record<string, string> = { seed: "Stock de départ", crawl: "Index public (Common Crawl)", name: "Nom vu dans une offre", user: "Ajoutée par un utilisateur" };
+const ORIGIN_LABELS: Record<string, string> = { seed: "Stock de départ", crawl: "Index public (Common Crawl)", name: "Nom vu dans une offre", site: "Site de l'entreprise", user: "Ajoutée par un utilisateur" };
 const LEVEL_LABELS: Record<string, string> = { coeur: "Coups de cœur", solide: "Solides", tremplin: "Tremplins", ecartee: "Écartées" };
 
 export type Bar = { label: string; value: number };

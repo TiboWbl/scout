@@ -1,4 +1,4 @@
-// Grows the directory of career pages. Usage: npm run discover -- [--crawls 3] [--names 300]
+// Grows the directory of career pages. Usage: npm run discover -- [--crawls 3] [--names 300] [--sites 700] [--wiki 1]
 // Prints aggregated counts only (these logs may end up public in CI).
 import { config } from "dotenv";
 
@@ -24,6 +24,17 @@ log(`noms d'entreprises vus dans les offres : ${companyIds.length} à vérifier`
 
 const report = await discover(db, [...fromCrawl, ...fromNames], { log });
 await markNamesChecked(db, companyIds);
+// Companies whose site is known: their career page, looked for on it.
+const { exploreKnownSites, exploreWikidata } = await import("@/lib/collect/resolve");
+const sites = await exploreKnownSites(db, { limit: arg("sites", 700) });
+log(`sites d'entreprises explorés : ${sites.checked}, ${sites.added} pages carrière ajoutées, ${sites.offers} offres lues`);
+// French companies of Wikidata: one slice a week, or more at once with --wiki.
+const SLICES = 8;
+const week = Math.floor(Date.now() / (7 * 86_400_000));
+for (let i = 0; i < Math.min(SLICES, arg("wiki", 1)); i++) {
+  const wiki = await exploreWikidata(db, (week + i) % SLICES, SLICES, { concurrency: 20, budgetMs: 8 * 60_000 }).catch(() => null);
+  log(wiki ? `entreprises de Wikidata explorées : ${wiki.checked}, ${wiki.added} pages carrière ajoutées, ${wiki.offers} offres lues` : "Wikidata indisponible");
+}
 // The sectors people put first: their companies, start-ups included, looked for by name (counts only).
 const { getLlm } = await import("@/lib/llm");
 const { discoverSector, discoverSimilar, favoritesSought, sectorsSought } = await import("@/lib/collect/sectors");

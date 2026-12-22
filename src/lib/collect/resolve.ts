@@ -4,12 +4,15 @@ import { slugGuesses } from "./discover";
 import { jobLinks } from "./connectors/site";
 import { fromHtmlPage, fromJsonLd } from "./jsonld";
 import { companyKey } from "./normalize";
-import { collectBoard, keepInScope, scopeFromProfiles } from "./run";
+import type { NormalizedOffer } from "@/lib/domain/offer";
+import { collectBoard, keepInScope, scopeFromProfiles, upsertOffers } from "./run";
+import { wikidataCompanies } from "./wikidata";
 
 // Turns what a person types (a company name or a career-page URL) into a company of the shared
 // directory, finds its public career page when there is one, and reads it at once.
 
-const NOT_A_COMPANY = new Set(["www", "api", "embed", "v1", "app", "careers", "jobs", "j", "widget", "boards", "job_board"]);
+const NOT_A_COMPANY = new Set(["www", "api", "embed", "v1", "app", "careers", "jobs", "j", "widget", "boards", "job_board", "tt", "assets", "cdn", "static", "my-applications"]);
+// Host names are bounded (63 letters at most): without it, a heavy page full of encoded data froze the reading.
 const PATTERNS: [Ats, RegExp][] = [
   // A DigitalRecruiters careers site loads its styles from the API under its own domain.
   ["digitalrecruiters", /api\.digitalrecruiters\.com\/careers\/v1\/careers-sites\/([a-z0-9.-]+\.[a-z]{2,})/i],
@@ -19,11 +22,11 @@ const PATTERNS: [Ats, RegExp][] = [
   ["ashby", /jobs\.ashbyhq\.com\/([a-z0-9_.%-]+)/i],
   ["smartrecruiters", /(?:jobs|careers)\.smartrecruiters\.com\/([a-z0-9_-]+)/i],
   ["workable", /apply\.workable\.com\/([a-z0-9_-]+)/i],
-  ["recruitee", /([a-z0-9-]+)\.recruitee\.com/i],
-  ["teamtailor", /([a-z0-9-]+)\.teamtailor\.com/i],
-  ["personio", /([a-z0-9-]+)\.jobs\.personio\.(?:de|com)/i],
+  ["recruitee", /([a-z0-9-]{1,63})\.recruitee\.com/i],
+  ["teamtailor", /([a-z0-9-]{1,63})\.teamtailor\.com/i],
+  ["personio", /([a-z0-9-]{1,63})\.jobs\.personio\.(?:de|com)/i],
   // Workday: host and site, "acme.wd3.myworkdayjobs.com/fr-FR/AcmeCareers" → "acme.wd3.myworkdayjobs.com/AcmeCareers".
-  ["workday", /([a-z0-9-]+\.wd\d+\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9_-]+)/],
+  ["workday", /([a-z0-9-]{1,63}\.wd\d+\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9_-]+)/],
   // Welcome Kit: the organisation reference in a job page or in the widget a career page embeds.
   // Polymer: the organisation's slug carries an id ("getaround-bfe987b9-…").
   ["polymer", /jobs\.polymer\.co\/([a-z0-9-]{8,})/i],
@@ -49,6 +52,7 @@ export type Entry = { name?: string; site?: string };
 const isUrl = (s: string) => /^https?:\/\//i.test(s) || /^[\w-]+(\.[\w-]+)+(\/|$)/.test(s);
 const prettify = (token: string) => token.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const TIMEOUT = 8_000;
+const MAX_PAGE = 2_000_000;
 const BROWSER = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", "Accept-Language": "fr-FR,fr;q=0.9" };
 
 // Career platforms Scout cannot read (no public API, or not a legal source): named, not ignored.
@@ -65,7 +69,7 @@ const PLATFORMS: [string, RegExp][] = [
 
 async function page(url: string): Promise<{ url: string; html: string } | null> {
   const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT), headers: BROWSER, redirect: "follow" }).catch(() => null);
-  return res?.ok ? { url: res.url, html: await res.text().catch(() => "") } : null;
+  return res?.ok ? { url: res.url, html: (await res.text().catch(() => "")).slice(0, MAX_PAGE) } : null;
 }
 
 // A Welcome Kit career site lists its jobs; any job page carries the organisation reference.
@@ -112,13 +116,20 @@ async function probeName(name: string): Promise<{ ats: Ats; token: string } | nu
   return hits.find(Boolean) ?? null;
 }
 
+// A Teamtailor site under the company's own name ("carrieres.acme.fr"): its files come from Teamtailor, and
+// its feed is read at that address.
+export function teamtailorSite(p: { url: string; html: string }): { ats: Ats; token: string } | null {
+  const host = new URL(p.url).hostname;
+  return /teamtailor-cdn\.com\/assets\//.test(p.html) && !host.endsWith("teamtailor.com") ? { ats: "teamtailor", token: host } : null;
+}
+
 // From the company's site: the careers link on its homepage and the usual addresses, in parallel.
 async function exploreSite(site: string): Promise<{ board: { ats: Ats; token: string } | null; platform: string | null; careersUrl: string | null }> {
   const root = new URL(/^https?:\/\//i.test(site) ? site : `https://${site}`);
   const host = root.hostname.replace(/^www\./, "");
   const home = await page(root.href);
   const candidates = new Set([`https://${host}/careers`, `https://${host}/carrieres`, `https://${host}/jobs`, `https://${host}/recrutement`, `https://${host}/nous-rejoindre`, `https://jobs.${host}`, `https://careers.${host}`]);
-  for (const m of home?.html.matchAll(/href="([^"#]*(?:career|carri[eè]re|jobs|recrut|rejoindre|join-us|joinus|emploi|talent|hiring)[^"#]*)"/gi) ?? []) {
+  for (const m of home?.html.matchAll(/href="([^"#]{0,300}?(?:career|carri[eè]re|jobs|recrut|rejoindre|join-us|joinus|emploi|talent|hiring)[^"#]{0,300})"/gi) ?? []) {
     try {
       candidates.add(new URL(m[1], home!.url).href);
     } catch {
@@ -127,7 +138,7 @@ async function exploreSite(site: string): Promise<{ board: { ats: Ats; token: st
   }
   const pages = [home, ...(await Promise.all([...candidates].slice(0, 10).map(page)))].filter((p): p is { url: string; html: string } => Boolean(p));
   for (const p of pages) {
-    const board = atsFromText(`${p.url} ${p.html}`);
+    const board = teamtailorSite(p) ?? atsFromText(`${p.url} ${p.html}`);
     if (board) return { board, platform: null, careersUrl: p.url };
   }
   // A link to a Welcome Kit career site: its reference is one page away.
@@ -233,4 +244,79 @@ export async function resolveCompany(db: SupabaseClient, input: string | Entry, 
     offers = (await collectBoard(db, { id: companyId, name, domain: host, ats: board.ats, token: board.token }, keepInScope(scope), scope.wanted)).seen;
   }
   return { companyId, name, found: Boolean(board), platform, offers };
+}
+
+type SiteReport = { checked: number; added: number; offers: number };
+type SiteOptions = { concurrency?: number; budgetMs?: number };
+
+// Looks for each company's career page on its own site. Kept only with proof: a page that names the
+// company, on a platform that can be read, listing at least one offer where someone looks. Workday refuses
+// automated reads. Without `id`, a company joins the directory only when its page is found.
+async function exploreCompanies(db: SupabaseClient, list: { id?: string; name: string; domain: string }[], { concurrency = 12, budgetMs = Infinity }: SiteOptions): Promise<SiteReport> {
+  const startedAt = Date.now();
+  const scope = await scopeFromProfiles(db);
+  const keep = keepInScope(scope);
+  const report = { checked: 0, added: 0, offers: 0 };
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (next < list.length && Date.now() - startedAt < budgetMs) {
+        const c = list[next++];
+        const found = await exploreSite(c.domain).catch(() => null);
+        report.checked++;
+        const now = new Date().toISOString();
+        const board = found?.board ?? null;
+        let read: NormalizedOffer[] = [];
+        if (board && board.ats !== "workday" && acceptableBoard(board, c.name, c.domain)) {
+          const { data: same } = await db.from("companies").select("id").eq("ats", board.ats).eq("ats_token", board.token).limit(1);
+          if (!same?.length) read = (await fetchBoard({ name: c.name, domain: c.domain, ats: board.ats, token: board.token }, keep, scope.wanted).catch(() => [])).filter((o) => keep(o.places, o.remote, o.title));
+        }
+        const fields: Record<string, unknown> = { site_checked_at: now, ...(found?.platform ? { careers_platform: found.platform, careers_url: found.careersUrl } : {}) };
+        // Its offers are stored at once; the collection reads the page again from now on.
+        if (read.length > 0) Object.assign(fields, { domain: c.domain, ats: board!.ats, ats_token: board!.token, careers_url: found?.careersUrl ?? null, careers_platform: null, discovered_via: "site", ats_checked_at: now, last_collected_at: now });
+        else if (!c.id) continue;
+        const { error } = c.id ? await db.from("companies").update(fields).eq("id", c.id) : await db.from("companies").insert({ name: c.name, name_key: companyKey(c.name), ...fields });
+        if (error || read.length === 0) continue;
+        report.added++;
+        report.offers += read.length;
+        await upsertOffers(db, read.map((o) => ({ ...o, company: { ...o.company, name: c.name } }))).catch(() => 0);
+      }
+    }),
+  );
+  return report;
+}
+
+// Companies of the directory whose site is known but whose career page never was looked for there (their
+// name alone had been tried on each platform).
+export async function exploreKnownSites(db: SupabaseClient, { limit = 150, ...options }: SiteOptions & { limit?: number } = {}) {
+  const { data } = await db.from("companies").select("id, name, domain").is("ats", null).not("domain", "is", null).is("site_checked_at", null).order("id").limit(limit);
+  return exploreCompanies(db, (data ?? []) as { id: string; name: string; domain: string }[], options);
+}
+
+// French companies of Wikidata (public, free of rights) with their official site: a slice each week, so
+// that all are looked at about every two months. `slice` of `slices`, stable from one week to the next.
+export async function exploreWikidata(db: SupabaseClient, slice: number, slices: number, options: SiteOptions = {}) {
+  const domains = new Set<string>();
+  const names = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("companies").select("name_key, domain").order("id").range(from, from + 999);
+    if (error) throw error;
+    for (const c of data) {
+      names.add(c.name_key);
+      if (c.domain) domains.add(c.domain);
+    }
+    if (data.length < 1000) break;
+  }
+  const list = (await wikidataCompanies()).filter((c) => !domains.has(c.domain) && !names.has(companyKey(c.name)) && [...c.domain].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % slices === slice);
+  return exploreCompanies(db, list, options);
+}
+
+// A Welcome Kit reference says nothing of the company: it came from its own site. A career page on the
+// company's own site must be one ("/careers"), not its home page nor another company's.
+export function acceptableBoard(board: { ats: Ats; token: string }, name: string, domain: string): boolean {
+  if (board.ats === "welcomekit") return true;
+  if (board.ats !== "site") return boardNames(board.token, name, domain);
+  const url = new URL(board.token);
+  const stem = domain.replace(/^www\./, "").split(".").slice(-2)[0];
+  return url.hostname.includes(stem) && (/^(jobs?|careers?|carrieres?|recrutement|talents?|emplois?)\./.test(url.hostname) || /career|carri|job|recrut|emploi|rejoindre|join|talent|offre/i.test(url.pathname));
 }

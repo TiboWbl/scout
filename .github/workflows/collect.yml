@@ -15,6 +15,10 @@ on:
         description: "Chercher aussi de nouvelles pages carrière"
         type: boolean
         default: false
+      wiki:
+        description: "Tranches d'entreprises de Wikidata à explorer (8 = toutes)"
+        type: number
+        default: 1
 
 concurrency:
   group: collect
@@ -23,7 +27,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -54,7 +58,10 @@ jobs:
       - run: npm ci
       - name: Découverte de pages carrière
         if: github.event.schedule == '30 4 * * 1' || inputs.discover
-        run: npm run discover -- --crawls 2 --names 300
+        run: npm run discover -- --crawls 2 --names 300 --wiki ${{ inputs.wiki || 1 }}
+        # A site that never answers must not cost the collection that follows.
+        timeout-minutes: 60
+        continue-on-error: true
       # Each step runs even if one before failed: a sort without the model must not stop the market,
       # the digest or the demo.
       - name: Collecte

@@ -15,6 +15,17 @@ function findJobPosting(node: unknown): JsonLd | null {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "name" in v ? str((v as JsonLd).name) : "");
 
+// Some employers write the profile sought apart from the description (Taleez: "qualifications"). Left out,
+// the experience asked would go unseen.
+function fullText(job: JsonLd): string {
+  const parts: string[] = [];
+  for (const field of ["description", "responsibilities", "qualifications", "experienceRequirements"]) {
+    const text = htmlToText(str(job[field])).trim();
+    if (text && !parts.some((p) => p.includes(text.slice(0, 200)))) parts.push(text);
+  }
+  return parts.join("\n\n");
+}
+
 // Most job sites publish the structured schema.org JobPosting that search engines read.
 export function fromJsonLd(html: string, url: string): NormalizedOffer | null {
   for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
@@ -37,7 +48,7 @@ export function fromJsonLd(html: string, url: string): NormalizedOffer | null {
       })
       .filter(Boolean)
       .join("; ");
-    const description = htmlToText(str(job.description));
+    const description = fullText(job);
     const loc = parseLocation(raw, `${title}\n${str(job.jobLocationType)}`);
     if (/telecommute/i.test(str(job.jobLocationType))) loc.remote = "remote";
     const employment = Array.isArray(job.employmentType) ? job.employmentType.join(" ") : str(job.employmentType);

@@ -33,11 +33,63 @@ export async function looksLikePhoto(buffer: Buffer): Promise<boolean> {
   }
   const pixels = data.length / 3;
   const top = Math.max(...buckets.values());
-  return top / pixels < 0.45 && buckets.size > 40;
+  if (top / pixels >= 0.45 || buckets.size <= 40) return false;
+  // A drawing or a screenshot is made of flat areas, where neighbouring points are identical: more than half
+  // of them, against a quarter at most for a photo (measured on 27 pictures, 22 December 2026).
+  const [w, h] = [256, 144];
+  const raw = await sharp(buffer).resize(w, h, { fit: "cover", kernel: "nearest" }).removeAlpha().raw().toBuffer();
+  let same = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 1; x < w; x++) {
+      const p = (y * w + x) * 3;
+      if (Math.abs(raw[p] - raw[p - 3]) + Math.abs(raw[p + 1] - raw[p - 2]) + Math.abs(raw[p + 2] - raw[p - 1]) <= 1) same++;
+    }
+  }
+  return same / (h * (w - 1)) < 0.45;
 }
 
-export async function findCover(domain: string): Promise<string | null> {
-  return photoFromPage(`https://${domain}`);
+const attr = (tag: string, name: string) => new RegExp(`\\s${name}=(["'])([\\s\\S]*?)\\1`, "i").exec(tag)?.[2]?.trim().replace(/&amp;/g, "&") ?? null;
+// Names that tell what a picture is: never a logo or an app's screenshot, first the team and its offices.
+const NOT_A_PHOTO = /logo|icon|sprite|flag|badge|avatar|favicon|placeholder|pixel|captcha|screenshot|mockup|illustration|award|label|partner|client|payment|store|\.svg|\.gif|^data:/i;
+const PEOPLE = /team|[ée]quipe|office|bureau|people|collab|salari|culture|workplace|career|carri|recrut|hero|banner|cover/i;
+
+// The pictures a page shows, the team and offices first, each in its largest version.
+export function pagePictures(html: string, base: string): string[] {
+  const found: { url: string; people: boolean }[] = [];
+  for (const [tag] of html.matchAll(/<(?:img|source)\b[^>]*>/gi)) {
+    const set = attr(tag, "srcset") ?? attr(tag, "data-srcset");
+    // Addresses may hold commas (image services): entries are split where a width or density ends them.
+    const largest = set
+      ?.split(/(?<=\s[\d.]+[wx])\s*,\s*/)
+      .map((e) => e.trim().split(/\s+/))
+      .sort((x, y) => parseFloat(y[1] ?? "0") - parseFloat(x[1] ?? "0"))[0]?.[0];
+    const src = largest ?? attr(tag, "data-src") ?? attr(tag, "data-lazy-src") ?? attr(tag, "src");
+    const says = `${src ?? ""} ${attr(tag, "alt") ?? ""} ${attr(tag, "class") ?? ""}`;
+    const width = Number(attr(tag, "width") ?? NaN);
+    if (!src || NOT_A_PHOTO.test(says) || width < 300 || !URL.canParse(src, base)) continue;
+    const url = new URL(src, base).href;
+    if (url.startsWith("https:") && !found.some((f) => f.url === url)) found.push({ url, people: PEOPLE.test(says) });
+  }
+  return [...found.filter((f) => f.people), ...found.filter((f) => !f.people)].map((f) => f.url);
+}
+
+async function realPhoto(url: string): Promise<boolean> {
+  const img = await fetch(url, { headers: BROWSER, signal: AbortSignal.timeout(8_000) }).catch(() => null);
+  if (!img?.ok || Number(img.headers.get("content-length") ?? 0) > 5_000_000) return false;
+  return looksLikePhoto(Buffer.from(await img.arrayBuffer())).catch(() => false);
+}
+
+const PICTURES_READ = 6;
+
+// A company's photo: the one its page publishes for link previews, else a picture shown on the page.
+export async function photoOnPage(pageUrl: string): Promise<string | null> {
+  const page = await fetch(pageUrl, { headers: BROWSER, redirect: "follow", signal: AbortSignal.timeout(8_000) }).catch(() => null);
+  if (!page?.ok) return null;
+  const html = await page.text().catch(() => "");
+  const shared = ogImage(html, page.url);
+  if (shared && (await realPhoto(shared))) return shared;
+  for (const url of pagePictures(html, page.url).slice(0, PICTURES_READ)) if (await realPhoto(url)) return url;
+  return null;
 }
 
 // The og:image a page publishes, kept only if it is a real photo.
@@ -45,11 +97,18 @@ export async function photoFromPage(pageUrl: string): Promise<string | null> {
   const page = await fetch(pageUrl, { headers: BROWSER, redirect: "follow", signal: AbortSignal.timeout(8_000) }).catch(() => null);
   if (!page?.ok) return null;
   const url = ogImage(await page.text().catch(() => ""), page.url);
-  if (!url) return null;
-  const img = await fetch(url, { headers: BROWSER, signal: AbortSignal.timeout(8_000) }).catch(() => null);
-  if (!img?.ok || Number(img.headers.get("content-length") ?? 0) > 5_000_000) return null;
-  const buffer = Buffer.from(await img.arrayBuffer());
-  return (await looksLikePhoto(buffer).catch(() => false)) ? url : null;
+  return url && (await realPhoto(url)) ? url : null;
+}
+
+// The careers page first: it shows the team. Then the home page.
+export async function findCover(domain: string, careersUrl: string | null = null): Promise<string | null> {
+  const host = domain.replace(/^www\./, "");
+  const pages = [...new Set([careersUrl, `https://${host}`, `https://${host}/careers`, `https://${host}/recrutement`, `https://${host}/nous-rejoindre`, `https://${host}/about`].filter((u): u is string => Boolean(u)))];
+  for (const p of pages) {
+    const photo = await photoOnPage(p).catch(() => null);
+    if (photo) return photo;
+  }
+  return null;
 }
 
 export async function fillCovers(db: SupabaseClient, limit = 100, concurrency = 6) {
@@ -61,8 +120,7 @@ export async function fillCovers(db: SupabaseClient, limit = 100, concurrency = 
     Array.from({ length: concurrency }, async () => {
       while (next < list.length) {
         const c = list[next++];
-        // The homepage first, then the careers page, which often shows the team.
-        const cover = (await findCover(c.domain).catch(() => null)) ?? (c.careers_url ? await photoFromPage(c.careers_url).catch(() => null) : null);
+        const cover = await findCover(c.domain, c.careers_url).catch(() => null);
         if (cover) found++;
         await db.from("companies").update({ cover_url: cover, cover_checked_at: new Date().toISOString() }).eq("id", c.id);
       }

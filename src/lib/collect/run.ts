@@ -8,6 +8,7 @@ import { overseasPlaces } from "@/lib/domain/geo";
 import { detectExperience, detectExperienceLevel, detectRemote, detectSalary, experienceQuote } from "@/lib/domain/signals";
 import { fetchAdzuna, isAdzunaConfigured, type SearchQuery } from "./connectors/adzuna";
 import { fetchJooble, isJoobleConfigured } from "./connectors/jooble";
+import { fetchHub, type Hub, HUBS } from "./connectors/hubs";
 import { extractAccent } from "./colors";
 import { mergeEngineCopies, verifyEngineOffers } from "./complete";
 import { isVie } from "@/lib/domain/signals";
@@ -32,7 +33,7 @@ const OPEN_PROOF_DAYS = 3;
 const DROP_MIN = 20;
 export const suspiciousDrop = (active: number, missing: number) => active >= DROP_MIN && missing > active / 2;
 const ENGINE_SOURCES = ["adzuna", "jooble", "careerjet", "france-travail"];
-const BOARD_CONCURRENCY = 6;
+const BOARD_CONCURRENCY = 10;
 
 // Logs stay aggregated: counts per source, never anything about a user.
 type Log = (line: string) => void;
@@ -54,7 +55,10 @@ export async function runCollection(db: SupabaseClient, { log = () => {}, budget
   const engines: { source: string; run: () => Promise<NormalizedOffer[]> }[] = [];
   if (scope.queries.length && isAdzunaConfigured()) engines.push({ source: "adzuna", run: () => fetchAdzuna(scope.queries) });
   if (scope.queries.length && isJoobleConfigured()) engines.push({ source: "jooble", run: () => fetchJooble(scope.queries) });
-  reports.push(...(await Promise.all(engines.map((e) => collectSource(db, e.source, e.run, false, keep)))));
+  reports.push(...(await Promise.all(engines.map((e) => collectSource(db, e.source, e.run, keep)))));
+  // Sites carrying the offers of thousands of employers, read at their own pace beside the career pages.
+  // They take minutes: the scheduled collection reads them, never the admin button's short one.
+  const hubs = budgetMs === Infinity ? Promise.all(HUBS.map((h) => collectHub(db, h, keep, wanted))) : Promise.resolve([]);
 
   // Then career pages, least recently collected first, as many as the time budget allows.
   const boards = await loadBoards(db);
@@ -74,6 +78,7 @@ export async function runCollection(db: SupabaseClient, { log = () => {}, budget
     }
   };
   await Promise.all(Array.from({ length: BOARD_CONCURRENCY }, worker));
+  reports.push(...(await hubs));
   for (const agg of byAts.values()) {
     reports.push(agg);
     await recordRun(db, agg, new Date(startedAt).toISOString());
@@ -188,19 +193,7 @@ export async function collectBoard(db: SupabaseClient, board: Board & { id: stri
     const offers = all.filter((o) => keep(o.places, o.remote, o.title)).map((o) => ({ ...o, company: { ...o.company, name: board.name } }));
     report.seen = offers.length;
     report.created = await upsertOffers(db, offers);
-    // The board lists every open position: what is no longer there has been filled or withdrawn.
-    const active = () => db.from("offers").select("id", { count: "exact", head: true }).contains("sources", [source]).is("archived_at", null);
-    const [{ count: listed }, { count: missing }] = await Promise.all([active(), active().lt("last_seen_at", startedAt)]);
-    if (missing && !suspiciousDrop(listed ?? 0, missing)) {
-      const { data } = await db
-        .from("offers")
-        .update({ archived_at: new Date().toISOString() })
-        .contains("sources", [source])
-        .lt("last_seen_at", startedAt)
-        .is("archived_at", null)
-        .select("id");
-      report.archived = data?.length ?? 0;
-    } else if (missing) report.held = missing;
+    await archiveUnlisted(db, source, startedAt, report);
     await db.from("companies").update({ last_collected_at: new Date().toISOString(), board_missing_since: null }).eq("id", board.id);
   } catch (error) {
     report.error = (error as Error).message.slice(0, 120);
@@ -216,6 +209,22 @@ export async function collectBoard(db: SupabaseClient, board: Board & { id: stri
   return report;
 }
 
+// The source lists every open position: what is no longer there has been filled or withdrawn.
+async function archiveUnlisted(db: SupabaseClient, source: string, startedAt: string, report: SourceReport) {
+  const active = () => db.from("offers").select("id", { count: "exact", head: true }).contains("sources", [source]).is("archived_at", null);
+  const [{ count: listed }, { count: missing }] = await Promise.all([active(), active().lt("last_seen_at", startedAt)]);
+  if (missing && !suspiciousDrop(listed ?? 0, missing)) {
+    const { data } = await db
+      .from("offers")
+      .update({ archived_at: new Date().toISOString() })
+      .contains("sources", [source])
+      .lt("last_seen_at", startedAt)
+      .is("archived_at", null)
+      .select("id");
+    report.archived = data?.length ?? 0;
+  } else if (missing) report.held = missing;
+}
+
 async function recordRun(db: SupabaseClient, r: SourceReport, startedAt: string) {
   await db.from("collection_runs").insert({
     source: r.source,
@@ -229,23 +238,48 @@ async function recordRun(db: SupabaseClient, r: SourceReport, startedAt: string)
   });
 }
 
-async function collectSource(db: SupabaseClient, source: string, fetchOffers: () => Promise<NormalizedOffer[]>, archiveStale: boolean, keep: Keep): Promise<SourceReport> {
+async function collectSource(db: SupabaseClient, source: string, fetchOffers: () => Promise<NormalizedOffer[]>, keep: Keep): Promise<SourceReport> {
   const startedAt = new Date().toISOString();
   const report: SourceReport = { source, seen: 0, created: 0, archived: 0 };
   try {
     const offers = (await fetchOffers()).filter((o) => keep(o.places, o.remote, o.title));
     report.seen = offers.length;
     report.created = await upsertOffers(db, offers);
-    if (archiveStale && offers.length > 0) {
-      const { data } = await db
-        .from("offers")
-        .update({ archived_at: new Date().toISOString() })
-        .contains("sources", [source])
-        .lt("last_seen_at", startedAt)
-        .is("archived_at", null)
-        .select("id");
-      report.archived = data?.length ?? 0;
+  } catch (error) {
+    report.error = (error as Error).message.slice(0, 200);
+  }
+  await recordRun(db, report, startedAt);
+  return report;
+}
+
+export async function collectHub(db: SupabaseClient, hub: Hub, keep: Keep, wanted: Wanted): Promise<SourceReport> {
+  const startedAt = new Date().toISOString();
+  const report: SourceReport = { source: hub.key, seen: 0, created: 0, archived: 0 };
+  try {
+    const known = new Set<string>();
+    for (let from = 0; hub.paced; from += 1000) {
+      const { data, error } = await db.from("hub_pages").select("url").eq("hub", hub.key).order("url").range(from, from + 999);
+      if (error) throw error;
+      for (const r of data) known.add(r.url as string);
+      if (data.length < 1000) break;
     }
+    const { offers, listed, opened } = await fetchHub(hub, keep, wanted, known);
+    report.created = await upsertOffers(db, offers);
+    report.seen = offers.length;
+    if (hub.paced) {
+      // Read before and still listed: still open, without opening them again.
+      const still = listed.filter((u) => known.has(u));
+      for (let i = 0; i < still.length; i += 50) {
+        const { data, error } = await db.from("offers").update({ last_seen_at: new Date().toISOString() }).contains("sources", [hub.key]).in("apply_url", still.slice(i, i + 50)).is("archived_at", null).select("id");
+        if (error) throw error;
+        report.seen += data.length;
+      }
+      for (let i = 0; i < opened.length; i += 200) await db.from("hub_pages").upsert(opened.slice(i, i + 200).map((url) => ({ url, hub: hub.key })), { onConflict: "url" });
+      const online = new Set(listed);
+      const gone = [...known].filter((u) => !online.has(u));
+      for (let i = 0; i < gone.length; i += 50) await db.from("hub_pages").delete().in("url", gone.slice(i, i + 50));
+    }
+    await archiveUnlisted(db, hub.key, startedAt, report);
   } catch (error) {
     report.error = (error as Error).message.slice(0, 200);
   }
@@ -300,7 +334,7 @@ export async function upsertOffers(db: SupabaseClient, offers: NormalizedOffer[]
       const urls: { source: string; url: string }[] = prev?.urls ?? [];
       if (!urls.some((u) => u.url === o.sourceUrl)) urls.push({ source: o.sourceKey, url: o.sourceUrl });
       // Prefer the company's own page for applying when one is known.
-      const direct = urls.find((u) => /greenhouse|lever|ashby|smartrecruiters|workable|recruitee|teamtailor|personio|digitalrecruiters|welcomekit/.test(u.source));
+      const direct = urls.find((u) => /greenhouse|lever|ashby|smartrecruiters|workable|recruitee|teamtailor|personio|digitalrecruiters|welcomekit|taleez/.test(u.source));
       // Its length is enough to compare: reading every text back at each collection cost gigabytes.
       const prevLength: number = prev?.description_length ?? 0;
       // Gone for more than two days, then back with a later publication date: the employer posted it
