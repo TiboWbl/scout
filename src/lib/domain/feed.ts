@@ -1,6 +1,5 @@
 import type { Level, Place, Remote } from "./offer";
 import { isStale } from "@/lib/format";
-import { askedText } from "./signals";
 
 export type FeedOffer = {
   id: string;
@@ -117,6 +116,9 @@ export function isNewOffer(offer: Pick<FeedOffer, "published_at" | "first_seen_a
   return now - new Date(offer.published_at ?? offer.first_seen_at).getTime() < 48 * 3_600_000;
 }
 
+// The "Nouveau" pill, shared by the cards and Aujourd'hui.
+export const NEW_PILL = "rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-button-ink";
+
 export const LEVEL_ORDER: Record<Level, number> = { coeur: 0, solide: 1, tremplin: 2, ecartee: 3 };
 
 // What a card says it is. A Tremplin is a way in from a nearby job; an offer of the person's own job kept
@@ -125,7 +127,7 @@ export const LEVEL_ORDER: Record<Level, number> = { coeur: 0, solide: 1, trempli
 // asked for on purpose, see `stretch`.
 export type Kind = "coeur" | "solide" | "a_tenter" | "tremplin" | "plus" | "ecartee";
 export const KIND_ORDER: Record<Kind, number> = { coeur: 0, solide: 1, a_tenter: 2, tremplin: 3, plus: 4, ecartee: 5 };
-export const KIND_LABELS: Record<Kind, string> = { coeur: "Coup de cœur", solide: "Bonne piste", a_tenter: "À tenter", tremplin: "Tremplin", plus: "Plus expérimenté", ecartee: "Écartée" };
+export const KIND_LABELS: Record<Kind, string> = { coeur: "Coup de cœur", solide: "Solide", a_tenter: "À tenter", tremplin: "Tremplin", plus: "Plus expérimenté", ecartee: "Écartée" };
 export function kindOf(i: Pick<FeedItem, "level" | "why" | "stretch">): Kind {
   if (i.stretch) return "plus";
   if (i.level === "tremplin" && /^Ton métier/.test(i.why ?? "")) return "a_tenter";
@@ -160,7 +162,7 @@ export function isJuniorOffer(i: Pick<FeedItem, "offer" | "experience_asked">) {
 }
 
 
-// Why an offer of the person's own job is only a Bonne piste or a Tremplin, in a few words for the card: the
+// Why an offer of the person's own job is only a Solide or a Tremplin, in a few words for the card: the
 // detail gives the whole note. Nothing for a Coup de cœur, nor for a note it does not know.
 const HINTS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Niveau confirmé estimé/, () => "missions de niveau confirmé"],
@@ -181,55 +183,4 @@ export function watchHint(item: Pick<FeedItem, "level" | "why" | "stretch" | "wa
       if (m) return say(m);
     }
   return null;
-}
-
-// The one line of a card on the person's chances. "ok" only when the offer's own requirement is met, or
-// is only a wish: a tick beside "2 ans demandés, tu en as 1" would mislead.
-export type Chance = { tone: "ok" | "info" | "warn"; text: string };
-const plural = (n: number, word: string) => `${word}${n > 1 ? "s" : ""}`;
-export function chanceLine(item: Pick<FeedItem, "offer" | "level" | "why" | "stretch" | "watch" | "experience_asked">, years: number | null): Chance {
-  const { offer } = item;
-  const kind = kindOf(item);
-  const tone = kind === "a_tenter" || kind === "plus" ? "warn" : "info";
-  const say = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-  const hint = watchHint(item);
-  const { experience_min_years: min, experience_max_years: max } = offer;
-  if (hint?.includes("pas exigé")) return { tone: "ok", text: hint };
-  if (min !== null && min > 0 && years !== null) {
-    const top = max !== null && max > min ? max : min;
-    const asked = `${top > min ? `${min} à ${top}` : min} ${plural(top, "an")} ${plural(top, "demandé")}`;
-    const mine = years === 0 ? "tu débutes" : `tu en as ${years}`;
-    if (min > years) return { tone, text: `${asked}, ${mine}` };
-    if (!hint) return { tone: "ok", text: `${asked}, ${mine}` };
-  }
-  if (hint) return { tone, text: say(hint) };
-  if (/ouvert aux débutants/i.test(item.why ?? "")) return { tone: "ok", text: "Ouvert aux débutants" };
-  if (/à ton niveau d'expérience/i.test(item.why ?? "")) return { tone: "ok", text: "À ton niveau d'expérience" };
-  const asked = askedText(offer) ?? item.experience_asked;
-  const estimate = asked?.match(/missions de niveau (\S+) \(estimé\)/);
-  if (estimate) return { tone, text: `Niveau ${estimate[1]}, d'après les missions` };
-  if (asked?.endsWith("pas exigés") || asked?.endsWith("pas exigé")) return { tone: "ok", text: asked };
-  if (!asked || /^Non précisée/.test(asked)) return { tone: "info", text: "Expérience non précisée" };
-  if (/expérience/i.test(asked)) return { tone, text: say(asked) };
-  return { tone, text: `Expérience : ${asked.charAt(0).toLowerCase()}${asked.slice(1)}` };
-}
-
-// The most a posting says it pays, in thousands of euros a year, for the salary filter. Null when it says
-// nothing readable.
-export function salaryTop(text: string | null): number | null {
-  if (!text) return null;
-  const amounts = [...text.replace(/[\u00a0\u202f]/g, " ").matchAll(/\d{1,3}(?: \d{3})+|\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(/ /g, "").replace(",", ".")));
-  if (amounts.length === 0) return null;
-  const top = Math.max(...amounts);
-  const thousands = top >= 1000 ? top / 1000 : top;
-  return /mois|month/i.test(text) ? thousands * 12 : thousands;
-}
-
-// "Pourquoi elle te va", as short points. The rules write a list ("Ton métier, à ton niveau d'expérience,
-// dans un secteur que tu vises."): one point each. A sentence written by the model stays whole.
-const RULE_PART = /^(ton métier|une passerelle vers ton métier|à ton niveau d'expérience|ouvert aux débutants|dans un secteur que tu vises|chez une de tes entreprises favorites)$/i;
-export function whyPoints(why: string | null): string[] {
-  if (!why?.trim()) return [];
-  const parts = why.trim().replace(/\.$/, "").split(", ");
-  return parts.every((p) => RULE_PART.test(p)) ? parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)) : [why.trim()];
 }

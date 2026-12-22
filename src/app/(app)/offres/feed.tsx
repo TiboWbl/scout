@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Heart, MapPin, Search } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isExceptional, isJuniorOffer as isJunior, isStaleOffer, KIND_ORDER, kindOf, salaryTop, type FeedItem, type Kind } from "@/lib/domain/feed";
+import { isExceptional, isJuniorOffer as isJunior, isStaleOffer, KIND_ORDER, kindOf, type FeedItem, type Kind } from "@/lib/domain/feed";
 import { createClient } from "@/lib/supabase/browser";
 import { rank } from "@/lib/scoring/judge";
-import { placeLabel, STALE_DAYS } from "@/lib/format";
+import { isFresh, placeLabel, STALE_DAYS } from "@/lib/format";
 import { OfferCard } from "@/components/offers/offer-card";
 import { ALREADY_APPLIED } from "@/components/offers/nope-menu";
 import { OfferPanel } from "@/components/offers/offer-panel";
@@ -15,53 +14,63 @@ import { CompanyLogo } from "@/components/company-logo";
 import { EditSearchButton, SearchPanel } from "@/components/search-panel";
 import { SortingBanner, useSortingProgress } from "@/components/sorting-progress";
 import { EXCLUDED_PAGE, loadExcludedPage } from "@/lib/views/excluded";
-import { haystack, matchesSearch, placeText } from "@/lib/search";
-import { CONTRACT_LABELS } from "@/lib/domain/criteria";
+import { haystack, matchesSearch } from "@/lib/search";
 
-// The selection, the offers kept with the heart, or those set aside (each with its reason).
-type View = "all" | "saved" | "ecartees";
+type Filter = "all" | Exclude<Kind, "ecartee" | "plus"> | "ecartees";
 
-// The selection reads from the best fit down, one section per kind of offer.
-const SECTIONS: { kind: Exclude<Kind, "ecartee">; title: string; help: string }[] = [
-  { kind: "coeur", title: "Tes coups de cœur", help: "Ton métier, à ta portée : commence par celles-ci." },
-  { kind: "solide", title: "Bonnes pistes", help: "Ton métier aussi, avec un point à vérifier ou dans un autre secteur." },
-  { kind: "a_tenter", title: "À tenter", help: "Elles demandent un peu plus que ton profil. Postule si l'entreprise te plaît." },
-  { kind: "tremplin", title: "Tremplins", help: "Des postes proches, qui peuvent te mener au métier que tu vises." },
-  { kind: "plus", title: "Plus expérimentés", help: "Ton métier, mais l'offre demande jusqu'à 3 ans de plus que les tiens." },
+
+const LEVEL_FILTERS: { key: Filter; label: string }[] = [
+  { key: "all", label: "Toutes" },
+  { key: "coeur", label: "Coups de cœur" },
+  { key: "solide", label: "Solides" },
+  { key: "a_tenter", label: "À tenter" },
+  { key: "tremplin", label: "Tremplins" },
+  { key: "ecartees", label: "Écartées" },
 ];
 
-// Each section opens on a few lines, then more on request: the next one is never far.
-const FIRST = 9;
-const STEP = 24;
+// What each level means for the person, in one short line.
+const LEVEL_HELP: Partial<Record<Filter, string>> = {
+  ecartees: "Chaque offre écartée affiche sa raison. Si une raison te semble fausse, c'est un réglage de Ma recherche à revoir.",
+  coeur: "Le métier que tu vises, à ta portée : dans un secteur que tu préfères, chez une favorite ou ouvert aux juniors.",
+  solide: "Le métier que tu vises, avec moins de chances ou dans un autre secteur.",
+  a_tenter: "Ton métier, mais l'offre attend un peu plus que ce que montre ton profil : à tenter si elle te plaît.",
+  tremplin: "Un poste proche qui peut te mener au métier que tu vises.",
+};
 
-const GRID = "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3";
+// Cards are drawn a screenful at a time: the page opens at once even with a hundred offers.
+const BATCH = 24;
 
-function Filter({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={`select-soft ${value ? "border-brand! bg-brand-soft! text-violet-ink!" : ""}`}>
-      <option value="">{label}</option>
-      {options.map(([v, l]) => (
-        <option key={v} value={v}>
-          {l}
-        </option>
-      ))}
-    </select>
-  );
+// Draws more cards when the end of the list comes into view.
+function MoreOnScroll({ onMore }: { onMore: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onMore(), { rootMargin: "800px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [onMore]);
+  return <div ref={ref} aria-hidden className="h-px" />;
 }
 
-function Field({ icon: Icon, label, value, onChange, placeholder }: { icon: typeof Search; label: string; value: string; onChange: (v: string) => void; placeholder: string }) {
+function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <label className="flex min-h-[54px] flex-1 items-center gap-3 rounded-[14px] px-3.5 focus-within:outline-2 focus-within:outline-brand">
-      <Icon aria-hidden className="h-[22px] w-[22px] shrink-0 text-muted" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-semibold text-muted">{label}</span>
-        <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="w-full bg-transparent text-[17px] font-medium placeholder:font-normal placeholder:text-muted/80 focus:outline-none" />
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      onClick={onClick}
+      className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2.5 text-sm font-medium ${on ? "border-transparent bg-violet-soft text-violet-ink" : "border-line bg-surface text-muted hover:text-ink"}`}
+    >
+      <span aria-hidden className={`grid h-4 w-4 place-items-center rounded-[5px] border text-[11px] leading-none ${on ? "border-violet-ink bg-violet-ink text-surface" : "border-line"}`}>
+        {on ? "✓" : ""}
       </span>
-    </label>
+      {children}
+    </button>
   );
 }
 
-type Props = { starter?: boolean; items: FeedItem[]; openness: number; pending: number; total: number; excludedCount: number; favoriteCompanyIds: string[]; firstName: string | null; years: number | null;
+type Props = { starter?: boolean; items: FeedItem[]; openness: number; pending: number; total: number; excludedCount: number; favoriteCompanyIds: string[]; initialOpenId: string | null;
   // Public demo: everything works in the session, nothing is saved, no sorting is started.
   demo?: boolean;
   base?: string; criteriaVersion: number; hasOffers: boolean; isAdmin: boolean;
@@ -75,9 +84,8 @@ type Props = { starter?: boolean; items: FeedItem[]; openness: number; pending: 
 
 const hour = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 
-export function Feed({ starter = false, collectingSince = null, items: initial, openness, total, excludedCount, favoriteCompanyIds, firstName, years, demo = false, criteriaVersion, hasOffers, isAdmin, collecting = false, initialQuery = "", searchEditor = null }: Props) {
+export function Feed({ starter = false, collectingSince = null, items: initial, openness, total, excludedCount, favoriteCompanyIds, initialOpenId, demo = false, criteriaVersion, hasOffers, isAdmin, collecting = false, initialQuery = "", searchEditor = null }: Props) {
   const router = useRouter();
-  const pathname = usePathname();
   // Optimistic local changes (save, pas pour moi) layered over server data.
   const [overrides, setOverrides] = useState<Record<string, Partial<FeedItem>>>({});
   // "Postes plus expérimentés": offers of the person's own job set aside for experience alone, loaded on
@@ -98,43 +106,30 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
     () => [...initial, ...(stretchItems ?? []), ...excluded.items.filter((e) => !stretchItems?.some((x) => x.offer.id === e.offer.id))].map((i) => (overrides[i.offer.id] ? { ...i, ...overrides[i.offer.id] } : i)),
     [initial, stretchItems, excluded.items, overrides],
   );
-  const [view, setView] = useState<View>("all");
-  const [contract, setContract] = useState("");
-  const [remote, setRemote] = useState("");
-  const [level, setLevel] = useState("");
-  const [salary, setSalary] = useState("");
-  const [age, setAge] = useState("");
-  const showStale = age === "all";
-  const showMore = level === "plus";
-  const chooseLevel = (v: string) => {
-    setLevel(v);
-    if (v !== "plus" || stretchItems) return;
+  const [filter, setFilter] = useState<Filter>("all");
+  const [freshOnly, setFreshOnly] = useState(false);
+  const [juniorOnly, setJuniorOnly] = useState(false);
+  const [showStale, setShowStale] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const toggleMore = () => {
+    setShowMore((v) => !v);
+    if (stretchItems) return;
     fetch(`/api/stretch${demo ? "?demo=1" : ""}`)
       .then((r) => r.json())
       .then((d: { data?: FeedItem[] }) => setStretchItems(d.data ?? []))
       .catch(() => setStretchItems([]));
   };
   const [query, setQuery] = useState(initialQuery);
-  const [place, setPlace] = useState("");
-  // How many cards each section shows; a new filter or search starts again from the top.
-  const [limits, setLimits] = useState<Record<string, number>>({});
-  const listKey = [view, query, place, contract, remote, level, salary, age].join("|");
+  const [drawn, setDrawn] = useState(BATCH);
+  const drawMore = useCallback(() => setDrawn((n) => n + BATCH), []);
+  // A new filter or search starts again from the top of its list.
+  const listKey = `${filter}|${query}|${freshOnly}|${juniorOnly}|${showStale}|${showMore}`;
   const [lastKey, setLastKey] = useState(listKey);
   if (lastKey !== listKey) {
     setLastKey(listKey);
-    setLimits({});
+    setDrawn(BATCH);
   }
-  const results = useRef<HTMLDivElement>(null);
-  // The open offer lives in the address (?offre=…): the browser's back button closes it, a link opens it.
-  // Only the address changes, no trip to the server, so it opens at once.
-  const openId = useSearchParams().get("offre");
-  const openOffer = (id: string) => window.history.pushState({ fromList: true }, "", `${pathname}?offre=${id}`);
-  // Opened from the list: closing goes back to it, so the history never piles up. Opened by a link: the
-  // list takes its place.
-  const closeOffer = useCallback(() => {
-    if (window.history.state?.fromList) window.history.back();
-    else window.history.pushState(null, "", pathname);
-  }, [pathname]);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId);
   const favoriteIds = useMemo(() => new Set(favoriteCompanyIds), [favoriteCompanyIds]);
   const [applying, setApplying] = useState<FeedItem | null>(null);
   const [askApplied, setAskApplied] = useState(false);
@@ -164,7 +159,7 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
     return () => clearTimeout(t);
   }, [toast]);
 
-  const { main, more, outOfZone, elsewhere, set_aside, waiting, kept } = useMemo(() => {
+  const { main, more, outOfZone, elsewhere, set_aside, waiting } = useMemo(() => {
     // Within a level, the newest first (applying early matters); fit breaks ties.
     const day = (i: FeedItem) => Math.floor(new Date(i.offer.published_at ?? i.offer.first_seen_at).getTime() / 86_400_000);
     // For someone starting out, offers open to a beginner (junior, 2 years at most).
@@ -176,8 +171,6 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
     const live = items.filter((i) => !applied.has(i.offer.id));
     const visible = live.filter((i) => !i.dismissed && !i.previous);
     return {
-      // Kept with the heart: all of them, wherever they are and however old.
-      kept: live.filter((i) => i.saved && !i.dismissed).sort((a, b) => day(b) - day(a)),
       waiting: live.filter((i) => i.previous && !i.dismissed && i.level !== "ecartee").sort(byRank),
       main: visible.filter((i) => i.level !== "ecartee" && !i.out_of_zone).sort(byRank),
       more: visible.filter((i) => i.stretch).sort(byRank),
@@ -193,45 +186,35 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
   const published = (i: FeedItem) => i.offer.published_at ?? i.offer.first_seen_at;
   const stale = (i: FeedItem) => isStaleOffer(i.offer);
   const staleCount = main.filter(stale).length;
-  // By company, title or contract in the first field, by place in the second; accents and case ignored.
-  const q = query.trim() || place.trim();
-  const asked = [query.trim(), place.trim()].filter(Boolean).join(", ");
-  const matches = (i: FeedItem) => (!query.trim() || matchesSearch(haystack(i.offer), query)) && (!place.trim() || matchesSearch(placeText(i.offer), place));
-  // eslint-disable-next-line react-hooks/purity -- the age is read at each render, to the day
-  const now = Date.now();
-  const refined = (i: FeedItem) =>
-    matches(i) &&
-    (!contract || i.offer.contract === contract) &&
-    (!remote || i.offer.remote === remote || (remote === "hybrid" && i.offer.remote === "remote")) &&
-    (level !== "junior" || isJunior(i)) &&
-    (!salary || (salaryTop(i.offer.salary_text ?? i.salary) ?? 0) >= Number(salary)) &&
-    (age === "" || age === "all" || now - Date.parse(published(i)) < Number(age) * 86_400_000);
-  // "Postes plus expérimentés", asked for: after the selection.
-  const shown = [...main, ...(showMore ? more : [])].filter(refined).filter((i) => showStale || !stale(i));
-  const filtering = Boolean(contract || remote || level || salary || age || q);
-  const clear = () => {
-    setContract("");
-    setRemote("");
-    setLevel("");
-    setSalary("");
-    setAge("");
-    setQuery("");
-    setPlace("");
-  };
-  const contracts = [...new Set([...main, ...more].map((i) => i.offer.contract))].filter((c) => c !== "unknown");
-  const shownElsewhere = (q ? elsewhere : outOfZone).filter(refined);
-  const searched = useRef(q);
+  // Search by company or title, accents and case ignored.
+  const fold = (v: string) => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const q = fold(query.trim());
+  const matches = (i: FeedItem) => !q || matchesSearch(haystack(i.offer), query);
+
+  // "Postes plus expérimentés", asked for: after the selection, in "Toutes" only.
+  const shown = [...main, ...(showMore && filter === "all" ? more : [])]
+    .filter(matches)
+    .filter((i) => filter === "all" || filter === "ecartees" || kindOf(i) === filter)
+    .filter((i) => showStale || !stale(i))
+    .filter((i) => !freshOnly || isFresh(published(i)))
+    .filter((i) => !juniorOnly || isJunior(i));
+  // Counts per level follow the refinements, so each option says what it would show.
+  const refined = main.filter(matches).filter((i) => (showStale || !stale(i)) && (!freshOnly || isFresh(published(i))) && (!juniorOnly || isJunior(i)));
+  const levelCount = (key: Filter) => (key === "all" ? refined.length : refined.filter((i) => kindOf(i) === key).length);
+  const moreCount = more.filter(matches).filter((i) => (showStale || !stale(i)) && (!freshOnly || isFresh(published(i)))).length;
+  const shownElsewhere = q ? elsewhere.filter(matches) : outOfZone;
+  const searched = useRef(query.trim());
   const openExcluded = () => {
-    setView("ecartees");
-    searched.current = q;
-    loadExcluded(0, q);
+    setFilter("ecartees");
+    searched.current = query.trim();
+    loadExcluded(0, query.trim());
   };
   // A search also shows, below its results, the set-aside offers it matches (read on the server), so a
   // company never looks absent when Scout did find its offers.
   const [searchAside, setSearchAside] = useState<{ q: string; items: FeedItem[] }>({ q: "", items: [] });
   useEffect(() => {
-    const term = q;
-    if (term.length < 2 || view === "ecartees") return;
+    const term = query.trim();
+    if (term.length < 2 || filter === "ecartees") return;
     const t = setTimeout(async () => {
       const data = demo
         ? ((await fetch(`/api/demo/excluded?from=0&q=${encodeURIComponent(term)}`).then((r) => r.json()).catch(() => ({ data: [] }))) as { data: unknown[] }).data
@@ -240,41 +223,41 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
       setSearchAside({ q: term, items: rows });
     }, 200);
     return () => clearTimeout(t);
-  }, [q, view, demo, criteriaVersion]);
+  }, [query, filter, demo, criteriaVersion]);
   // The set-aside offers are still being looked up: said on screen, so an empty result never looks final.
-  const asideLoading = q.length >= 2 && view !== "ecartees" && searchAside.q !== q;
-  const asideForQuery = searchAside.q === q && q.length >= 2 ? [...set_aside.filter((i) => i.level !== "ecartee" && matches(i)), ...searchAside.items.filter(matches)] : [];
+  const asideLoading = query.trim().length >= 2 && filter !== "ecartees" && searchAside.q !== query.trim();
+  const asideForQuery = searchAside.q === query.trim() && query.trim().length >= 2 ? [...set_aside.filter((i) => i.level !== "ecartee" && matches(i)), ...searchAside.items] : [];
 
   // In "Écartées", a new search reloads from the server once typing pauses.
   useEffect(() => {
-    if (view !== "ecartees" || searched.current === q) return;
+    if (filter !== "ecartees" || searched.current === query.trim()) return;
     const t = setTimeout(() => {
-      searched.current = q;
-      loadExcluded(0, q);
+      searched.current = query.trim();
+      loadExcluded(0, query.trim());
     }, 350);
     return () => clearTimeout(t);
-  }, [view, q, loadExcluded]);
+  }, [filter, query, loadExcluded]);
   const open = items.find((i) => i.offer.id === openId) ?? searchAside.items.find((i) => i.offer.id === openId) ?? null;
 
   const act = useCallback(async (id: string, body: Record<string, unknown>, patch: Partial<FeedItem>) => {
     setOverrides((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
     if (demo) return;
     await fetch(`/api/offers/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    // Candidatures, kept in the browser cache, must see the change.
+    // Aujourd'hui and Suivi, kept in the browser cache, must see the change.
     router.refresh();
   }, [demo, router]);
 
   const handlers = (item: FeedItem) => ({
-    onOpen: () => openOffer(item.offer.id),
+    onOpen: () => setOpenId(item.offer.id),
     onSave: () => act(item.offer.id, { saved: !item.saved }, { saved: !item.saved }),
     onNope: (reason: string) => {
       if (reason === ALREADY_APPLIED) {
-        if (openId === item.offer.id) closeOffer();
+        if (openId === item.offer.id) setOpenId(null);
         void addToTracking(item);
         return;
       }
       act(item.offer.id, { dismissed: true, reason }, { dismissed: true });
-      if (openId === item.offer.id) closeOffer();
+      if (openId === item.offer.id) setOpenId(null);
       setToast("C'est noté, Scout en tiendra compte.");
     },
     onApply: () => {
@@ -295,7 +278,7 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
   // Applied (here or elsewhere): the offer goes to the tracking and leaves Offres at once.
   async function addToTracking(item: FeedItem) {
     const { offer } = item;
-    if (demo) return setToast("En démo, rien n'est enregistré : dans ton compte, l'offre irait dans tes candidatures.");
+    if (demo) return setToast("En démo, rien n'est enregistré : dans ton compte, l'offre irait dans ton suivi.");
     setApplied((s) => new Set(s).add(offer.id));
     const res = await fetch("/api/applications", {
       method: "POST",
@@ -308,37 +291,26 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
         next.delete(offer.id);
         return next;
       });
-    setToast(res.ok ? "Ajoutée à tes candidatures. Bonne chance !" : "L'ajout à tes candidatures n'a pas marché, réessaie depuis l'offre.");
+    setToast(res.ok ? "Candidature ajoutée au suivi. Bonne chance !" : "L'ajout au suivi n'a pas marché, réessaie depuis l'offre.");
     if (res.ok) router.refresh();
   }
 
-  const count = main.length - staleCount;
-  const card = (item: FeedItem, wide = false, alone = false) => {
-    const { onOpen, onSave } = handlers(item);
-    return <OfferCard key={item.offer.id} item={item} years={years} wide={wide} alone={alone} favorite={favoriteIds.has(item.offer.company.id)} onOpen={onOpen} onSave={onSave} />;
-  };
-  const title =
-    view === "saved" ? "Tes offres enregistrées" : view === "ecartees" ? "Offres écartées" : count > 0 && !progress ? `${firstName ? `Bonjour ${firstName}, ` : ""}${count} offre${count > 1 ? "s te correspondent" : " te correspond"}` : firstName ? `Bonjour ${firstName}` : "Tes offres";
-
   return (
-    <div className="pb-8">
-      {view !== "all" && (
-        <button type="button" onClick={() => setView("all")} className="mb-2 flex min-h-11 items-center gap-1.5 text-base font-medium hover:text-brand">
-          <ArrowLeft aria-hidden className="h-5 w-5" /> Toutes les offres
-        </button>
-      )}
-      <h1 className="max-w-[24ch] text-balance font-display text-[32px] font-bold leading-[1.12] md:max-w-none md:text-[42px]">{title}</h1>
-      {/* Said only when it helps: while sorting (the count is not final), or when nothing is there yet. */}
-      {view === "all" && progress && (
-        <p className="mt-2 text-base text-muted">
-          {`Tri en cours : ${main.length} offre${main.length > 1 ? "s" : ""} déjà retenue${main.length > 1 ? "s" : ""} pour ta recherche, et d'autres arrivent.${waiting.length ? " En attendant, ta sélection précédente reste plus bas." : ""}`}
-        </p>
-      )}
-      {view === "all" && !progress && count === 0 && hasOffers && <p className="mt-2 text-base text-muted">Ta sélection apparaît ici dès que des offres correspondent à ta recherche.</p>}
-      {view === "ecartees" && <p className="mt-2 max-w-[65ch] text-base text-muted">Chaque offre affiche sa raison. Si une raison te semble fausse, c&apos;est un réglage de ta recherche à revoir.</p>}
+    <div className="px-1 pb-16 pt-3 md:px-2">
+      <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">Offres</h1>
+      <p className="mt-2 text-[15px] text-muted">
+        {progress
+          ? (() => {
+              // While sorting, the count is not final yet: said so, with what still comes from the previous search.
+              return `Tri en cours : ${main.length} offre${main.length > 1 ? "s" : ""} déjà retenue${main.length > 1 ? "s" : ""} pour ta recherche, et d'autres arrivent.${waiting.length ? ` En attendant, ta sélection précédente reste plus bas.` : ""}`;
+            })()
+          : main.length - staleCount > 0
+            ? `${main.length - staleCount} offre${main.length - staleCount > 1 ? "s" : ""} pour toi${total >= 1000 ? `, retenue${main.length - staleCount > 1 ? "s" : ""} parmi les ${total.toLocaleString("fr-FR")} que Scout suit en ce moment` : ""}. Par niveau, les plus récentes d'abord.`
+            : "Ta sélection apparaît ici dès que des offres correspondent à ta recherche."}
+      </p>
 
       {collecting && (
-        <p className="mt-5 rounded-2xl bg-brand-soft px-5 py-4 text-[15px]" role="status">
+        <p className="mt-5 rounded-2xl bg-brand-soft px-4 py-3.5 text-sm" role="status">
           <span className="font-semibold">Ta recherche a changé : Scout va chercher de nouvelles offres sur toutes ses sources</span>
           {collectingSince ? `, depuis ${hour(collectingSince)}. Elles arriveront vers ${hour(new Date(Date.parse(collectingSince) + 25 * 60_000).toISOString())}` : ""}.{" "}
           En attendant, les offres qu&apos;il connaît déjà sont triées pour ta nouvelle recherche et s&apos;affichent ci-dessous au fur et à mesure : tu peux les parcourir.
@@ -347,64 +319,75 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
 
       {progress && <SortingBanner progress={progress} total={total} excluded={excludedCount} shown={initial.length} />}
 
-      {view !== "saved" && (
-        <form
-          role="search"
-          // The list follows each letter typed; the button puts the results in view (and closes a phone's keyboard).
-          onSubmit={(e) => {
-            e.preventDefault();
-            (document.activeElement as HTMLElement | null)?.blur();
-            results.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-          }}
-          className="mt-6 flex flex-col gap-1 rounded-[20px] bg-surface p-2 shadow-card md:flex-row md:items-center"
-        >
-          <Field icon={Search} label="Métier ou entreprise" value={query} onChange={setQuery} placeholder="Intitulé, entreprise, contrat" />
-          <span aria-hidden className="mx-3 h-px bg-line md:mx-0 md:h-9 md:w-px" />
-          <Field icon={MapPin} label="Lieu" value={place} onChange={setPlace} placeholder="Ville ou région" />
-          <button type="submit" className="min-h-[54px] rounded-[14px] bg-button px-7 text-[17px] font-semibold text-button-ink hover:opacity-90">
-            Rechercher
-          </button>
-        </form>
-      )}
-
-      {view === "all" && (
-        <div className="mt-4 flex flex-col gap-x-2 gap-y-1 md:flex-row md:flex-wrap md:items-center">
-          {/* One line that slides under the thumb on a phone. */}
-          <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&>*]:shrink-0">
-          {contracts.length > 1 && <Filter label="Contrat" value={contract} onChange={setContract} options={contracts.map((c) => [c, CONTRACT_LABELS[c as keyof typeof CONTRACT_LABELS] ?? c])} />}
-          <Filter label="Télétravail" value={remote} onChange={setRemote} options={[["hybrid", "Hybride ou complet"], ["remote", "Télétravail complet"], ["onsite", "Sur site"]]} />
-          <Filter label="Expérience" value={level} onChange={chooseLevel} options={[["junior", "Junior (2 ans max)"], ["plus", "Avec les postes plus expérimentés"]]} />
-          <Filter label="Salaire" value={salary} onChange={setSalary} options={[["1", "Salaire affiché"], ...["25", "35", "45", "60"].map((k): [string, string] => [k, `${k} k€ ou plus`])]} />
-          <Filter label="Date" value={age} onChange={setAge} options={[["2", "Moins de 48 h"], ["7", "Moins d'une semaine"], ["30", "Moins d'un mois"], ...(staleCount > 0 ? [["all", `Même après ${STALE_DAYS} jours`] as [string, string]] : [])]} />
-          {filtering && (
-            <button type="button" onClick={clear} className="min-h-11 px-2 text-[15px] font-medium text-muted underline underline-offset-4 hover:text-ink">
-              Tout effacer
-            </button>
-          )}
-          </div>
-          <span className="flex flex-wrap items-center gap-x-5 md:ml-auto">
-            {kept.length > 0 && (
-              <button type="button" onClick={() => setView("saved")} className="flex min-h-11 items-center gap-2 text-[15px] font-semibold hover:text-brand">
-                <Heart aria-hidden className="h-5 w-5" /> Enregistrées ({kept.length})
-              </button>
-            )}
-            <EditSearchButton className="min-h-11" />
-          </span>
+      <div className="mb-5 mt-5">
+        {/* The search with "Modifier ma recherche" beside it, then the levels with the refinements: a line
+            too narrow for both puts the refinements under the levels, never a level on a line of its own. */}
+        <div className="flex max-w-[46rem] flex-col gap-3 sm:flex-row">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Rechercher une entreprise ou un intitulé"
+            aria-label="Rechercher une entreprise ou un intitulé"
+            className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm placeholder:text-muted focus:border-ink focus:outline-none"
+          />
+          <EditSearchButton className="justify-center whitespace-nowrap" />
         </div>
-      )}
-      {view === "all" && showMore && (
-        <p role="status" className="mt-3 text-[15px] text-muted">
-          {!stretchItems
-            ? "Scout cherche les offres de ton métier écartées seulement pour l'expérience…"
-            : more.length > 0
-              ? `${more.length} poste${more.length > 1 ? "s" : ""} plus expérimenté${more.length > 1 ? "s" : ""}, à la suite de ta sélection.`
-              : "Aucune offre de ton métier n'est écartée seulement pour l'expérience en ce moment."}
-        </p>
-      )}
-      <div ref={results} className="mb-9 scroll-mt-28" />
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <div role="radiogroup" aria-label="Niveau" className="inline-flex flex-wrap gap-y-1 rounded-xl border border-line bg-surface p-1">
+            {/* A level with no offer is not offered (À tenter and Tremplins are often empty), unless chosen. */}
+            {LEVEL_FILTERS.filter((f) => f.key === "all" || f.key === "ecartees" || f.key === filter || levelCount(f.key) > 0).map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                role="radio"
+                aria-checked={filter === f.key}
+                onClick={() => (f.key === "ecartees" ? openExcluded() : setFilter(f.key))}
+                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${filter === f.key ? "bg-button text-button-ink" : "text-muted hover:text-ink"}`}
+              >
+                {f.label}
+                {/* Écartées has no count: thousands of offers for another job say nothing useful. */}
+                {f.key !== "ecartees" && <span className={filter === f.key ? "opacity-70" : "opacity-60"}> {levelCount(f.key)}</span>}
+              </button>
+            ))}
+          </div>
+        {filter !== "ecartees" ? (
+          <div className="flex flex-wrap gap-2" aria-label="Affiner">
+            <Toggle on={juniorOnly} onClick={() => setJuniorOnly((v) => !v)}>
+              Junior (2 ans max)
+            </Toggle>
+            <Toggle on={freshOnly} onClick={() => setFreshOnly((v) => !v)}>
+              Moins de 48 h
+            </Toggle>
+            {staleCount > 0 && (
+              <Toggle on={showStale} onClick={() => setShowStale((v) => !v)}>
+                Inclure les +{STALE_DAYS} jours
+              </Toggle>
+            )}
+            {filter === "all" && !juniorOnly && (
+              <Toggle on={showMore} onClick={toggleMore}>
+                Postes plus expérimentés{stretchItems && <span className="opacity-60"> {moreCount}</span>}
+              </Toggle>
+            )}
+          </div>
+        ) : (
+          <span />
+        )}
+        </div>
+        {LEVEL_HELP[filter] && <p className="mt-2.5 text-sm text-muted">{LEVEL_HELP[filter]}</p>}
+        {showMore && filter === "all" && !juniorOnly && (
+          <p role="status" className="mt-2.5 text-sm text-muted">
+            {!stretchItems
+              ? "Scout cherche les offres de ton métier écartées seulement pour l'expérience…"
+              : moreCount > 0
+                ? "Ajoutées après ta sélection : ton métier, mais l'offre demande plus d'expérience que la tienne (3 ans de plus au maximum). À tenter si tes missions s'en rapprochent."
+                : "Aucune offre de ton métier n'est écartée seulement pour l'expérience en ce moment."}
+          </p>
+        )}
+      </div>
 
       {!hasOffers && (
-        <div className="rounded-3xl bg-surface p-8 shadow-card">
+        <div className="rounded-3xl border border-line bg-surface p-8">
           <p className="font-display text-2xl font-bold">Les offres arrivent bientôt</p>
           <p className="mt-2 text-muted">La première collecte n&apos;a pas encore eu lieu.</p>
           {isAdmin && (
@@ -415,81 +398,54 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
         </div>
       )}
 
-      {view === "ecartees" ? (
+      {filter === "ecartees" ? (
         <SetAside
           items={set_aside.filter(matches)}
           searching={Boolean(q)}
           loading={excluded.loading}
           more={!excluded.done && excluded.items.length > 0}
-          onMore={() => loadExcluded(excluded.items.length, q)}
-          onOpen={openOffer}
+          onMore={() => loadExcluded(excluded.items.length, query.trim())}
+          onOpen={(id) => setOpenId(id)}
         />
-      ) : view === "saved" ? (
-        <div className={GRID}>{kept.map((i) => card(i))}</div>
       ) : (
         <>
-          <div className="space-y-12">
-            {SECTIONS.map((section) => {
-              const list = shown.filter((i) => kindOf(i) === section.kind);
-              if (list.length === 0) return null;
-              const wide = section.kind === "coeur";
-              const limit = limits[section.kind] ?? (wide ? 6 : FIRST);
-              const left = list.length - limit;
-              return (
-                <section key={section.kind}>
-                  <h2 className="font-display text-[27px] font-bold leading-tight">
-                    {section.title} <span className="font-medium text-muted">({list.length})</span>
-                  </h2>
-                  <p className="mt-1 text-base text-muted">{section.help}</p>
-                  <div className={`mt-[18px] ${wide ? "grid grid-cols-1 gap-5 sm:grid-cols-2" : GRID}`}>{list.slice(0, limit).map((i) => card(i, wide, wide && list.length === 1))}</div>
-                  {left > 0 && (
-                    <button type="button" onClick={() => setLimits((l) => ({ ...l, [section.kind]: limit + STEP }))} className="btn-soft mt-5 min-h-[50px] px-6 text-base">
-                      {left > STEP ? `En voir ${STEP} de plus` : left > 1 ? `Voir les ${left} autres` : "Voir la dernière"}
-                    </button>
-                  )}
-                </section>
-              );
-            })}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
+            {shown.slice(0, drawn).map((item) => (
+              <OfferCard key={item.offer.id} item={item} favorite={favoriteIds.has(item.offer.company.id)} selected={item.offer.id === openId} {...handlers(item)} />
+            ))}
           </div>
-          {progress && waiting.filter(matches).length > 0 && (
-            <section className="mt-12">
-              <h2 className="font-display text-[27px] font-bold leading-tight">En attendant : ta sélection précédente ({waiting.filter(matches).length})</h2>
-              <p className="mb-[18px] mt-1 text-base text-muted">Ces offres correspondaient à ta recherche d&apos;avant. Chacune quitte cette liste dès que Scout l&apos;a relue pour ta nouvelle recherche.</p>
-              <div className={GRID}>{waiting.filter(matches).slice(0, 60).map((i) => card(i))}</div>
+          {shown.length > drawn && <MoreOnScroll onMore={drawMore} />}
+          {progress && waiting.filter(matches).length > 0 && shown.length <= drawn && (
+            <section className="mt-10">
+              <h2 className="font-display text-xl font-bold">En attendant : ta sélection précédente · {waiting.filter(matches).length}</h2>
+              <p className="mb-4 mt-1 text-sm text-muted">Ces offres correspondaient à ta recherche d&apos;avant. Chacune quitte cette liste dès que Scout l&apos;a relue pour ta nouvelle recherche.</p>
+              <div className="grid grid-cols-1 gap-3.5 opacity-80 sm:grid-cols-2 2xl:grid-cols-3">
+                {waiting.filter(matches).slice(0, 60).map((item) => (
+                  <OfferCard key={item.offer.id} item={item} favorite={favoriteIds.has(item.offer.company.id)} selected={item.offer.id === openId} {...handlers(item)} />
+                ))}
+              </div>
             </section>
           )}
           {hasOffers && shown.length === 0 && !progress && (
-            <div className="rounded-[20px] bg-surface p-7 shadow-card">
-              <p className="font-display text-xl font-semibold">{q ? `Rien dans ta sélection pour « ${asked} »` : filtering ? "Aucune offre avec ces filtres" : "Rien ici pour l'instant"}</p>
-              {q && asideLoading && <p className="mt-1 text-muted">Scout regarde aussi parmi les offres écartées…</p>}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {filtering && (
-                  <button type="button" onClick={clear} className="btn-soft">
-                    Tout effacer
-                  </button>
-                )}
-                {!q && <EditSearchButton label="Élargir ma recherche" />}
+            q ? (
+              <p className="rounded-2xl bg-surface p-6 text-muted">
+                Rien dans ta sélection pour « {query.trim()} »{asideLoading ? ". Scout regarde aussi parmi les offres écartées…" : "."}
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface p-6 text-muted">
+                Rien ici pour l&apos;instant.
+                <EditSearchButton label="Élargir ma recherche" />
               </div>
-            </div>
+            )
           )}
-          {shownElsewhere.length > 0 && (
+          {shownElsewhere.length > 0 && (filter === "all" || q) && shown.length <= drawn && (
             <section className="mt-12">
-              <h2 className="font-display text-[27px] font-bold leading-tight">Hors de ta zone</h2>
-              <p className="mt-1 text-base text-muted">{q ? "Elles correspondent à ta recherche, mais ailleurs que là où tu cherches." : "Gardées à part parce que tout le reste correspond très bien."}</p>
-              <div className={`mt-[18px] ${GRID}`}>{shownElsewhere.map((i) => card(i))}</div>
-            </section>
-          )}
-          {hasOffers && !filtering && !progress && (
-            <section className="mt-12 rounded-[20px] bg-brand-soft p-7 md:p-8">
-              <h2 className="font-display text-2xl font-semibold text-violet-ink">Envie d&apos;en voir plus ?</h2>
-              <p className="mt-2 max-w-[60ch] text-base text-violet-ink">Scout a mis de côté les postes de ton métier qui demandent plus d&apos;expérience{staleCount > 0 ? `, et ${staleCount} annonce${staleCount > 1 ? "s" : ""} de plus de ${STALE_DAYS} jours` : ""}.</p>
-              <div className="mt-5 flex flex-wrap gap-2.5">
-                <button type="button" onClick={() => { chooseLevel("plus"); if (staleCount > 0) setAge("all"); results.current?.scrollIntoView({ block: "start" }); }} className="min-h-[50px] rounded-[14px] bg-button px-6 text-base font-semibold text-button-ink hover:opacity-90">
-                  Les ajouter à ma liste
-                </button>
-                <button type="button" onClick={() => { openExcluded(); window.scrollTo({ top: 0 }); }} className="btn-soft min-h-[50px] px-6 text-base">
-                  Voir les offres écartées
-                </button>
+              <h2 className="font-display text-2xl font-bold">Hors de ta zone</h2>
+              <p className="mt-1 text-sm text-muted">{q ? "Elles correspondent à ta recherche, mais ailleurs que là où tu cherches." : "Gardées à part parce que tout le reste correspond très bien."}</p>
+              <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
+                {shownElsewhere.filter((i) => filter === "all" || kindOf(i) === filter).map((item) => (
+                  <OfferCard key={item.offer.id} item={item} favorite={favoriteIds.has(item.offer.company.id)} selected={item.offer.id === openId} {...handlers(item)} />
+                ))}
               </div>
             </section>
           )}
@@ -501,9 +457,9 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
           )}
           {!asideLoading && asideForQuery.length > 0 && (
             <section className="mt-12">
-              <h2 className="font-display text-[27px] font-bold leading-tight">Écartées pour toi ({asideForQuery.length})</h2>
+              <h2 className="font-display text-2xl font-bold">Écartées pour toi · {asideForQuery.length}</h2>
               <div className="mt-4">
-                <SetAside items={asideForQuery} loading={false} more={false} searching onMore={() => undefined} onOpen={openOffer} />
+                <SetAside items={asideForQuery} loading={false} more={false} searching onMore={() => undefined} onOpen={(id) => setOpenId(id)} />
               </div>
             </section>
           )}
@@ -515,19 +471,18 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
       {open && <OfferPanel
           key={open.offer.id}
           item={open}
-          years={years}
-          onClose={closeOffer}
+          onClose={() => setOpenId(null)}
           loadDescription={demo ? (id) => fetch(`/api/demo/description?id=${id}`).then((r) => r.json()).then((d: { description?: string }) => d.description ?? "") : undefined}
           {...handlers(open)}
         />}
 
       {askApplied && applying && (
-        <div className="fixed bottom-24 left-1/2 md:bottom-6 z-50 w-[min(92vw,460px)] -translate-x-1/2 animate-rise rounded-2xl border border-line bg-surface p-5 shadow-2xl" role="dialog" aria-label="As-tu postulé ?">
+        <div className="fixed bottom-6 left-1/2 z-50 w-[min(92vw,460px)] -translate-x-1/2 animate-rise rounded-2xl border border-line bg-surface p-5 shadow-2xl" role="dialog" aria-label="As-tu postulé ?">
           <p className="font-display text-lg font-bold">Tu as postulé chez {applying.offer.company.name} ?</p>
           <p className="mt-1 text-sm text-muted">{applying.offer.title}</p>
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={confirmApplied} className="flex-1 rounded-xl bg-button px-4 py-2.5 text-sm font-semibold text-button-ink">
-              Oui, je le note
+              Oui, ajouter au suivi
             </button>
             <button type="button" onClick={() => { setAskApplied(false); setApplying(null); }} className="rounded-xl border border-line px-4 py-2.5 text-sm font-medium text-muted">
               Pas encore
@@ -537,7 +492,7 @@ export function Feed({ starter = false, collectingSince = null, items: initial, 
       )}
 
       {toast && (
-        <div className="fixed bottom-24 left-1/2 md:bottom-6 z-50 -translate-x-1/2 animate-rise rounded-2xl bg-button px-5 py-3 text-[15px] font-medium text-button-ink shadow-xl" role="status">
+        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 animate-rise rounded-full bg-button px-5 py-3 text-sm font-medium text-button-ink shadow-xl" role="status">
           {toast}
         </div>
       )}
@@ -572,13 +527,13 @@ function SetAside({ items, loading, more, searching, onMore, onOpen }: { items: 
     );
   return (
     <div>
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
         {items.map((i) => {
           const kind = asideKind(i);
           const place = placeLabel(i.offer.places, i.offer.location_raw);
           return (
             <li key={i.offer.id}>
-              <button type="button" onClick={() => onOpen(i.offer.id)} className="flex h-full w-full flex-col gap-3 rounded-[20px] bg-surface p-5 text-left shadow-card hover:outline-2 hover:outline-brand">
+              <button type="button" onClick={() => onOpen(i.offer.id)} className="flex h-full w-full flex-col gap-3 rounded-2xl border border-line bg-surface p-4 text-left hover:border-ink">
                 <span className="flex items-center gap-3">
                   <CompanyLogo name={i.offer.company.name} domain={i.offer.company.domain} brand={i.offer.company.brand} size={36} />
                   <span className="min-w-0">

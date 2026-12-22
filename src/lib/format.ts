@@ -10,7 +10,6 @@ export function freshness(iso: string | null | undefined, now = Date.now()): str
   if (diff < 2 * DAY) return "hier";
   if (diff < 31 * DAY) return `il y a ${Math.floor(diff / DAY)} jours`;
   const months = Math.floor(diff / (30 * DAY));
-  if (months >= 24) return `il y a ${Math.floor(months / 12)} ans`;
   return months <= 1 ? "il y a 1 mois" : `il y a ${months} mois`;
 }
 
@@ -45,7 +44,7 @@ export function placeLabel(places: { city?: string; region?: string; country?: s
 // A career page's address is not how a company writes its name ("decathlontechnology", "AccorCorpo").
 // Only the name shown changes: the one stored still links the company to its page.
 const COMPANY_LABELS: Record<string, string> = {
-  accorcorpo: "Accor", decathlontechnology: "Decathlon Technology", "mistral.ai": "Mistral AI", mirakllabs: "Mirakl", loreal: "L'Oréal", foxelligroup: "Foxelli", lapeyre: "Lapeyre", it: "Entreprise non précisée", "swan.io": "Swan",
+  accorcorpo: "Accor", decathlontechnology: "Decathlon Technology", "mistral.ai": "Mistral AI", mirakllabs: "Mirakl", loreal: "L'Oréal", foxelligroup: "Foxelli", lapeyre: "Lapeyre", it: "Entreprise non précisée",
   parissaintgermain: "Paris Saint-Germain", canalplus: "Canal+", lequipe: "L'Équipe", vestiairecollective: "Vestiaire Collective", petitbambou: "Petit Bambou", openclassrooms: "OpenClassrooms", playplay: "PlayPlay", wewardapp: "WeWard", manomano: "ManoMano", payfit: "PayFit", sporteasy: "SportEasy",
 };
 export const companyLabel = (name: string) => COMPANY_LABELS[name.trim().toLowerCase()] ?? name;

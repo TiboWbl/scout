@@ -6,9 +6,6 @@ import { isStaleOffer, withoutEngineCopies } from "@/lib/domain/feed";
 import { companyLabel } from "@/lib/format";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadFeed } from "@/lib/views/feed";
-import { Criteria } from "@/lib/domain/criteria";
-import { MarketTabs } from "@/components/market/market-tabs";
-import { job, otherRoles } from "@/lib/market/store";
 
 type Company = { id: string; name: string; domain: string | null; brand: string | null; product: string | null; ats: string | null; careers_platform?: string | null };
 
@@ -16,13 +13,10 @@ type Company = { id: string; name: string; domain: string | null; brand: string 
 // that have offers in your selection. A button opens their offers in Offres.
 // Shared by the app and the demo (`base` prefixes links; the demo cannot add or remove favourites).
 export async function CompaniesView({ db, userId, base = "", demo = false }: { db: SupabaseClient; userId: string; base?: string; demo?: boolean }) {
-  const [feed, { data: profile }, favs] = await Promise.all([
+  const [feed, favs] = await Promise.all([
     loadFeed(db, userId),
-    db.from("profiles").select("criteria").eq("id", userId).single(),
     db.from("favorite_companies").select("company:companies(id, name, domain, brand, product, ats, careers_platform)").eq("user_id", userId),
   ]);
-  const criteria = Criteria.parse(profile?.criteria ?? {});
-  const roles = criteria.targetRoles.length > 0 ? [job(criteria.targetRoles[0]), ...otherRoles(criteria)].filter(Boolean) : [];
   const selection = withoutEngineCopies(feed.items).filter((i) => i.level !== "ecartee" && !i.dismissed && !isStaleOffer(i.offer));
   const count = new Map<string, { total: number; coeur: number }>();
   const known = new Map<string, Company>();
@@ -67,9 +61,8 @@ export async function CompaniesView({ db, userId, base = "", demo = false }: { d
   const quiet = favorites.filter((c) => !count.has(c.id));
 
   return (
-    <div className="pb-8">
-      <MarketTabs roles={roles} current="entreprises" base={base} />
-      <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Entreprises</h1>
+    <div className="px-1 pb-16 pt-3 md:px-2">
+      <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Entreprises</h1>
       <div className="mt-8">
         {demo ? (
           <section className="rounded-[22px] border border-line bg-surface p-5 md:p-6">

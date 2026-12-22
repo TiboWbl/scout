@@ -45,8 +45,8 @@ export default async function AdminPage() {
     .sort((a, b) => a.source.localeCompare(b.source));
 
   return (
-    <div className="max-w-5xl pb-8">
-      <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Admin</h1>
+    <div className="max-w-5xl px-1 pb-16 pt-3 md:px-2">
+      <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Admin</h1>
       <p className="mt-2 text-[15px] text-muted">
         Chiffres agrégés uniquement : rien ici ne dit qui cherche quoi. Base : {stats.dbMegabytes} Mo sur les 500 Mo du plan gratuit.
       </p>
@@ -64,7 +64,7 @@ export default async function AdminPage() {
           ["Comptes", people.filter((p) => p.account).length],
         ].map(([label, n]) => (
           <div key={label} className="rounded-[20px] border border-line bg-surface p-4">
-            <p className="font-display text-3xl font-bold tabular-nums">{Number(n).toLocaleString("fr-FR")}</p>
+            <p className="font-display text-3xl font-extrabold tabular-nums">{Number(n).toLocaleString("fr-FR")}</p>
             <p className="text-sm text-muted">{label}</p>
           </div>
         ))}

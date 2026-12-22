@@ -2,7 +2,7 @@ import { getUser } from "@/lib/supabase/server";
 import { loadBoard } from "@/lib/views/board";
 import { Board } from "./board";
 
-export const metadata = { title: "Candidatures" };
+export const metadata = { title: "Suivi" };
 
 // ?ajouter=1 opens the "add an offer" form; ?ajouter=<url> fills it (from the ⌘K search).
 export default async function SuiviPage({ searchParams }: { searchParams: Promise<{ ajouter?: string }> }) {

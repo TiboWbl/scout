@@ -10,8 +10,8 @@ export default async function ParametresPage() {
   const { supabase, user } = await getUser();
   const { data: profile } = await supabase.from("profiles").select("email_digest").eq("id", user!.id).single();
   return (
-    <div className="max-w-3xl pb-8">
-      <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Paramètres</h1>
+    <div className="max-w-3xl px-1 pb-16 pt-3 md:px-2">
+      <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Paramètres</h1>
 
       <section className="mt-8 rounded-[22px] border border-line bg-surface p-5 md:p-6">
         <h2 className="font-display text-xl font-bold tracking-tight">Apparence</h2>

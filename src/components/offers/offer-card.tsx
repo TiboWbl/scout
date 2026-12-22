@@ -1,100 +1,134 @@
 "use client";
 
-import { CircleCheck, Heart, Info, Star } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { CONTRACT_LABELS } from "@/lib/domain/criteria";
-import { chanceLine, isNewOffer, type Chance, type FeedItem } from "@/lib/domain/feed";
+import type { FeedItem } from "@/lib/domain/feed";
 import { REMOTE_LABELS } from "@/lib/domain/offer";
 import { tintStyle } from "@/lib/design/color";
-import { sceneFor } from "@/lib/design/scene";
 import { freshness, placeLabel } from "@/lib/format";
+import { isNewOffer, kindOf, NEW_PILL, watchHint } from "@/lib/domain/feed";
+import { askedText } from "@/lib/domain/signals";
 import { CompanyLogo } from "@/components/company-logo";
-import { SceneArt } from "./scene-art";
+import { NopeIcon, SaveIcon } from "@/components/icons";
+import { LevelBadge } from "@/components/level-badge";
+import { NopeMenu } from "./nope-menu";
 
 type Props = {
   item: FeedItem;
-  // The person's years of experience, compared with what the offer asks.
-  years: number | null;
   favorite?: boolean;
-  // Two to a line instead of three: a taller drawing.
-  wide?: boolean;
-  // The only one of its section: drawing and text side by side, across the page.
-  alone?: boolean;
+  selected: boolean;
   onOpen: () => void;
   onSave: () => void;
+  onNope: (reason: string) => void;
+  onApply: () => void;
 };
 
-const TONES: Record<Chance["tone"], string> = { ok: "text-violet-ink", info: "text-ink", warn: "text-warn" };
-
-export function ChanceText({ chance }: { chance: Chance }) {
-  const Icon = chance.tone === "ok" ? CircleCheck : Info;
-  return (
-    <span className={`flex items-start gap-2 text-[15px] font-medium leading-snug ${TONES[chance.tone]}`}>
-      <Icon aria-hidden className="mt-px h-[19px] w-[19px] shrink-0" />
-      {chance.text}
-    </span>
-  );
-}
-
-// What decides whether to open the offer, and nothing else: applying, "Pas pour moi" and the reasons are in
-// the detail, one click away.
-export function OfferCard({ item, years, favorite = false, wide = false, alone = false, onOpen, onSave }: Props) {
+export function OfferCard({ item, favorite = false, selected, onOpen, onSave, onNope, onApply }: Props) {
+  const [nopeOpen, setNopeOpen] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
   const { offer } = item;
-  const { company } = offer;
-  const style = useMemo(() => tintStyle(company.accent_color), [company.accent_color]);
+  // The offer's own photo first, then the company's.
+  const cover = !coverFailed ? (offer.image_url ?? offer.company.cover_url) : null;
+  const style = useMemo(() => tintStyle(offer.company.accent_color), [offer.company.accent_color]);
+  const seenAt = offer.published_at ?? offer.first_seen_at;
+  // What the posting states (read deterministically) first, else what the model quoted from it.
+  const experience = askedText(offer) ?? item.experience_asked;
+  // On the card, only what is known, in a few words: the details are one click away.
+  const shortExperience = experience?.replace(/^Non précisée · missions de niveau (\S+) \(estimé\)$/, "Niveau $1 (estimé)").replace(/^Non précisée$/, "").replace(/^(\d.*)$/, "Expérience : $1") || null;
   const salary = offer.salary_text ?? item.salary;
-  const chips = [
-    offer.contract !== "unknown" ? CONTRACT_LABELS[offer.contract as keyof typeof CONTRACT_LABELS] : null,
-    offer.remote !== "unknown" ? REMOTE_LABELS[offer.remote] : null,
-  ].filter(Boolean);
-  const fresh = isNewOffer(offer);
+  const hint = watchHint(item);
 
   return (
-    <article style={style} className={`tinted-vars group relative flex flex-col ${alone ? "sm:col-span-2 sm:flex-row" : ""} overflow-hidden rounded-[20px] bg-surface shadow-card transition-shadow focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand hover:shadow-[0_18px_36px_-18px_rgba(28,43,38,0.4)]`}>
-      <SceneArt scene={sceneFor(company.product, offer.title)} className={alone ? "h-[132px] sm:h-auto sm:min-h-[230px] sm:w-[42%] sm:shrink-0" : wide ? "h-[132px] sm:h-[150px]" : "h-[124px]"} />
-      {item.previous && <span className="absolute left-3 top-3 rounded-lg bg-surface px-2.5 py-1 text-[13px] font-semibold">Recherche précédente</span>}
-      {/* Above the title's link, which covers the whole card. */}
-      <button
-        type="button"
-        onClick={onSave}
-        aria-pressed={item.saved}
-        aria-label={`Enregistrer l'offre ${offer.title}`}
-        className={`absolute right-3 top-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-surface ${item.saved ? "text-heart" : "text-ink hover:text-heart"}`}
-      >
-        <Heart aria-hidden className="h-[22px] w-[22px]" fill={item.saved ? "currentColor" : "none"} />
-      </button>
-      <div className={`flex flex-1 flex-col gap-3 px-5 pb-5 ${alone ? "sm:p-7" : ""}`}>
-        <div className={`relative -mt-[26px] w-fit ${alone ? "sm:mt-0" : ""}`} style={{ "--halo": "var(--surface)" } as React.CSSProperties}>
-          <CompanyLogo name={company.name} domain={company.domain} brand={company.brand} size={52} />
-        </div>
-        <div>
-          <h3 className="font-display text-xl font-semibold leading-tight">
-            <button type="button" onClick={onOpen} className="text-left outline-none after:absolute after:inset-0 group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">
-              {offer.title}
-            </button>
-          </h3>
-          <p className="mt-1 text-[15px] leading-normal text-muted">
-            {company.name}
-            {favorite && <Star aria-label="Entreprise favorite" className="mx-1 inline h-4 w-4 -translate-y-px fill-[#e9a23b] text-[#e9a23b]" />} · {placeLabel(offer.places, offer.location_raw)}
+    <article
+      style={style}
+      onClick={onOpen}
+      className={`tinted group flex cursor-pointer flex-col gap-3 rounded-[22px] border border-[var(--halo)] p-[18px] transition-shadow hover:shadow-[0_8px_30px_-12px_rgba(23,21,31,0.25)] ${selected ? "outline outline-2 outline-offset-2 outline-[var(--accent)]" : ""}`}
+    >
+      {cover && (
+        // The company's own share image, by URL only; hidden if it fails to load.
+        // eslint-disable-next-line @next/next/no-img-element -- external image, referenced not copied
+        <img src={cover} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} className="-mx-[18px] -mt-[18px] mb-1 h-24 w-[calc(100%+36px)] max-w-none rounded-t-[22px] object-cover sm:h-32" />
+      )}
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <CompanyLogo name={offer.company.name} domain={offer.company.domain} brand={offer.company.brand} />
+        {/* Wide enough to keep its two lines whole; the badges move under it on a narrow card. */}
+        <div className="min-w-[9.5rem] flex-1">
+          <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+            {offer.company.name}
+            {favorite && (
+              <span className="text-[15px] leading-none text-[#f5a524]" title="Une de tes entreprises favorites" aria-label="Entreprise favorite">
+                ★
+              </span>
+            )}
           </p>
+          <p className="whitespace-nowrap text-[12.5px] text-muted">{seenAt ? `Publiée ${freshness(seenAt)}` : ""}</p>
         </div>
-        {(salary || chips.length > 0) && (
-          <div className="flex flex-wrap gap-1.5 text-sm">
-            {salary && <span className="rounded-lg bg-pill px-2.5 py-1.5 font-semibold leading-tight">{salary}</span>}
-            {chips.map((c) => (
-              <span key={c} className="rounded-lg bg-pill px-2.5 py-1.5 font-medium leading-tight">{c}</span>
-            ))}
-          </div>
-        )}
-        <div className="mt-auto flex flex-col gap-2 pt-1">
-          <ChanceText chance={chanceLine(item, years)} />
+        <span className="ml-auto flex items-center gap-1.5">
           {/* Published in the last 48 hours: applying early matters. */}
-          <span className="text-sm text-muted">
-            {fresh && <span className="font-semibold text-brand">Nouvelle · </span>}
-            {freshness(offer.published_at ?? offer.first_seen_at).replace(/^./, (c) => c.toUpperCase())}
-          </span>
-        </div>
+          {isNewOffer(offer) && <span className={NEW_PILL}>Nouveau</span>}
+          {item.previous && <span className="rounded-full bg-pill-solid px-2 py-0.5 text-[11px] font-semibold text-muted" title="Verdict de ta recherche précédente, en attendant celui de la nouvelle">Recherche précédente</span>}
+          <LevelBadge level={item.level} kind={kindOf(item)} />
+        </span>
+      </header>
+
+      <h2 className="font-display text-xl font-bold leading-[1.15] tracking-tight">
+        <button type="button" onClick={onOpen} className="text-left focus:outline-none focus-visible:underline">
+          {offer.title}
+        </button>
+      </h2>
+
+      <div className="flex flex-wrap gap-1.5 text-[12.5px] font-medium text-muted">
+        <span className="rounded-full bg-pill px-2.5 py-1">{placeLabel(offer.places, offer.location_raw)}</span>
+        {offer.remote !== "unknown" && <span className="rounded-full bg-pill px-2.5 py-1">{REMOTE_LABELS[offer.remote]}</span>}
+        {offer.contract !== "unknown" && <span className="rounded-full bg-pill px-2.5 py-1">{CONTRACT_LABELS[offer.contract as keyof typeof CONTRACT_LABELS]}</span>}
+        {salary && <span className="rounded-full bg-pill px-2.5 py-1 text-ink">{salary}</span>}
+        {shortExperience && <span className="rounded-full bg-pill px-2.5 py-1 text-ink">{shortExperience}</span>}
       </div>
+
+      {/* What the company does, in one line: often what decides whether to open the offer. */}
+      {offer.company.product && <p className="line-clamp-1 text-[13.5px] text-muted">{offer.company.product}</p>}
+
+      {/* The proof, in the posting's own words. */}
+      {offer.experience_quote && <p className="line-clamp-2 text-[14px] leading-snug">« {offer.experience_quote} »</p>}
+
+      {/* One line on why, the rest (missions, what to check) is in the offer's detail. */}
+      {item.why && (
+        <p className="line-clamp-2 text-[14px] leading-snug text-muted">
+          <span className="font-semibold text-[var(--accent)]">Pour toi : </span>
+          {item.why}
+          {hint && <> À savoir : {hint}.</>}
+        </p>
+      )}
+
+      <div className="mt-auto flex items-center gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
+        <button type="button" onClick={onApply} className="rounded-xl bg-button px-4 py-2 text-[13.5px] font-semibold text-button-ink hover:opacity-90">
+          Postuler
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          aria-pressed={item.saved}
+          aria-label={item.saved ? "Retirer des sauvegardes" : "Sauvegarder"}
+          title={item.saved ? "Sauvegardée" : "Sauvegarder"}
+          className={`grid h-9 w-9 place-items-center rounded-xl border border-line bg-pill ${item.saved ? "text-[var(--accent)]" : "text-muted hover:text-ink"}`}
+        >
+          <SaveIcon filled={item.saved} className="h-[17px] w-[17px]" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setNopeOpen((v) => !v)}
+          aria-label="Pas pour moi"
+          title="Pas pour moi"
+          className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-pill text-muted hover:text-ink"
+        >
+          <NopeIcon className="h-[17px] w-[17px]" />
+        </button>
+      </div>
+      {nopeOpen && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <NopeMenu onPick={(r) => { setNopeOpen(false); onNope(r); }} onCancel={() => setNopeOpen(false)} />
+        </div>
+      )}
     </article>
   );
 }

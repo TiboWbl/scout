@@ -31,9 +31,9 @@ export function isUnsubscribeToken(userId: string, token: string) {
 export type Crush = { id: string; title: string; company: string; domain: string | null; why: string | null };
 
 const SHOWN = 10;
-const INK = "#1c2b26";
-const MUTED = "#4f5e58";
-const BRAND = "#1e6b52";
+const INK = "#17151f";
+const MUTED = "#6b6577";
+const BRAND = "#6d5bf0";
 
 // Email clients need tables and inline styles; images are PNG on the public site, logos from logo.dev.
 export function digestHtml(firstName: string | null, crushes: Crush[], unsubscribe: string) {
@@ -42,27 +42,27 @@ export function digestHtml(firstName: string | null, crushes: Crush[], unsubscri
   const logo = (c: Crush) => {
     const url = c.domain ? logoUrl(c.domain, 64) : null;
     return url
-      ? `<img src="${escape(url)}" width="40" height="40" alt="" style="display:block;border-radius:10px;border:1px solid #dde4dc">`
-      : `<div style="width:40px;height:40px;border-radius:10px;background:#ddf0e5;color:#134a38;font-weight:700;font-size:17px;line-height:40px;text-align:center">${escape((c.company.trim()[0] ?? "?").toUpperCase())}</div>`;
+      ? `<img src="${escape(url)}" width="40" height="40" alt="" style="display:block;border-radius:10px;border:1px solid #ece9f1">`
+      : `<div style="width:40px;height:40px;border-radius:10px;background:#ece6ff;color:#4a3bc4;font-weight:700;font-size:17px;line-height:40px;text-align:center">${escape((c.company.trim()[0] ?? "?").toUpperCase())}</div>`;
   };
   const cards = shown
     .map(
       (c) => `<tr><td style="padding:0 0 10px">
-<a href="${SITE}/offres?offre=${c.id}" style="display:block;text-decoration:none;color:${INK};border:1px solid #dde4dc;border-radius:16px;padding:14px 16px;background:#ffffff">
+<a href="${SITE}/offres?offre=${c.id}" style="display:block;text-decoration:none;color:${INK};border:1px solid #ece9f1;border-radius:16px;padding:14px 16px;background:#ffffff">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td width="52" valign="top">${logo(c)}</td>
 <td valign="top">
 <div style="font-size:16px;font-weight:700;line-height:1.3;color:${INK}">${escape(c.title)}</div>
 <div style="font-size:14px;color:${MUTED};margin-top:2px">${escape(c.company)}</div>
-${c.why ? `<div style="font-size:14px;line-height:1.45;color:#4f5e58;margin-top:8px">${escape(c.why)}</div>` : ""}
+${c.why ? `<div style="font-size:14px;line-height:1.45;color:#3d3847;margin-top:8px">${escape(c.why)}</div>` : ""}
 <div style="font-size:14px;font-weight:600;color:${BRAND};margin-top:10px">Voir l'offre &rarr;</div>
 </td></tr></table>
 </a></td></tr>`,
     )
     .join("");
   const count = crushes.length > 1 ? `${crushes.length} nouveaux coups de cœur` : "Un nouveau coup de cœur";
-  return `<!doctype html><html lang="fr"><body style="margin:0;padding:0;background:#f4f6f2">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f2"><tr><td align="center" style="padding:28px 12px">
+  return `<!doctype html><html lang="fr"><body style="margin:0;padding:0;background:#f6f4f9">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f4f9"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Inter,-apple-system,'Segoe UI',Arial,sans-serif;color:${INK}">
 <tr><td style="padding:0 4px 20px">
 <a href="${SITE}" style="text-decoration:none;color:${INK}"><table role="presentation" cellpadding="0" cellspacing="0"><tr>

@@ -5,8 +5,8 @@ export const metadata = { title: "Confidentialité" };
 export default function PrivacyPage() {
   const contact = process.env.CONTACT_EMAIL;
   return (
-    <div className="mx-auto w-full max-w-3xl pb-8">
-      <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Confidentialité</h1>
+    <div className="mx-auto w-full max-w-3xl px-1 pb-16 pt-3 md:px-2">
+      <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Confidentialité</h1>
       <p className="mt-3 text-lg leading-relaxed text-muted">
         Scout est un projet personnel, gratuit et non commercial, ouvert sur invitation. Il garde le strict nécessaire pour trier les offres pour toi et suivre ta recherche. Rien n&apos;est vendu, partagé avec d&apos;autres utilisateurs ou utilisé pour de la publicité.
       </p>

@@ -17,9 +17,9 @@ export async function CareersView({ db, userId, demo = false }: { db: SupabaseCl
   const more = all.length - sought.length;
   const named = more > 0 ? sought.join(", ") : sought.length > 1 ? `${sought.slice(0, -1).join(", ")} et ${sought[sought.length - 1]}` : sought.join("");
   return (
-    <div className="pb-8">
+    <div className="px-1 pb-16 pt-3 md:px-2">
       <MarketTabs roles={criteria.targetRoles.length > 0 ? [job(criteria.targetRoles[0]), ...otherRoles(criteria)].filter(Boolean) : []} current="metiers" base={base} />
-      <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Trouver ton métier</h1>
+      <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">Trouver ton métier</h1>
       <p className="mt-2 text-[15px] text-muted">
         {sought.length > 0 ? `Tu cherches aujourd'hui ${named}${more > 0 ? ` et ${more} autre${more > 1 ? "s" : ""} métier${more > 1 ? "s" : ""}` : ""}. ` : ""}
         Un métier voisin peut te correspondre autant, recruter plus de débutants et mener au même endroit. Scout te les propose à partir de ce que tu aimes, et compte leurs offres en ce moment.

@@ -9,7 +9,7 @@ export default function SetupPage() {
   const optionalMissing = OPTIONAL.filter((k) => !process.env[k]);
   return (
     <main className="mx-auto max-w-xl px-6 py-20">
-      <h1 className="font-display text-4xl font-bold tracking-tight">Configuration incomplète</h1>
+      <h1 className="font-display text-4xl font-extrabold tracking-tight">Configuration incomplète</h1>
       <p className="mt-4 leading-relaxed text-muted">Scout a besoin de ces variables d&apos;environnement pour démarrer (voir README).</p>
       <ul className="mt-6 space-y-2 font-mono text-sm">
         {missing.map((k) => (
