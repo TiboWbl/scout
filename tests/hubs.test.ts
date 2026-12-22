@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HUBS, hubLinks, hubOffer, isExpired } from "@/lib/collect/connectors/hubs";
+import { readsLikePosting } from "@/lib/collect/connectors/site";
 import { acceptableBoard, atsFromText, teamtailorSite } from "@/lib/collect/resolve";
 import { parseCompanies } from "@/lib/collect/wikidata";
 
@@ -48,6 +49,18 @@ describe("recognising a company's recruiting software", () => {
     const html = '<script src="https://assets-aws.teamtailor-cdn.com/assets/cookies.js"></script>';
     expect(teamtailorSite({ url: "https://carrieres.acme.fr/jobs", html })).toEqual({ ats: "teamtailor", token: "carrieres.acme.fr" });
     expect(teamtailorSite({ url: "https://acme.teamtailor.com/", html })).toBeNull();
+  });
+});
+
+describe("a page without the structured posting", () => {
+  it("is an offer when it reads like one", () => {
+    const text = "Tes missions : cadrer. Ton profil : curieux.";
+    expect(readsLikePosting("CDI - PRODUCT MANAGER - POLE ACQUISITION", "")).toBe(true);
+    expect(readsLikePosting("Technical Product Manager", text)).toBe(true);
+    expect(readsLikePosting("Technical Product Manager", "Notre histoire.")).toBe(false);
+    expect(readsLikePosting("Careers in Core Business Services", text)).toBe(false);
+    expect(readsLikePosting("Jobs en Gestion de projet & Changement en France", text)).toBe(false);
+    expect(readsLikePosting("Cabinet de recrutement Product Manager", text)).toBe(false);
   });
 });
 

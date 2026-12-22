@@ -105,6 +105,18 @@ async function narrowedListings(pageUrl: string): Promise<{ url: string; label: 
   return [...out].map(([url, label]) => ({ url, label }));
 }
 
+const GENERIC_TITLE = /^(careers?|jobs?|carri[èe]res?|nos |our |chez |why |pourquoi |life |working |cabinet |agence |emplois? |offres? d.emploi)\b|recrutement .*(manager|owner|developer|d[ée]veloppeur)/i;
+const TITLE_MARK = /\b(cdi|cddu?|stage|alternance|apprentissage|int[ée]rim|freelance)\b|\b[hf]\s*\/\s*[fh]\b|\([fhmwxd]\s*\/|\bh\/f\b/i;
+const DUTIES = /\b(missions?|responsabilit[ée]s|responsibilities|what you.ll do|ton r[ôo]le|votre r[ôo]le|your role|le poste)\b/i;
+const PROFILE = /\b(profil|requirements|qualifications|about you|what we.re looking for|comp[ée]tences|exp[ée]rience)\b/i;
+
+// A page without a JobPosting is as often an article or a list ("Careers in Core Business Services") as an
+// offer: its title names a contract, or its text says both the duties and the profile sought.
+export function readsLikePosting(title: string, text: string): boolean {
+  if (GENERIC_TITLE.test(title.trim())) return false;
+  return TITLE_MARK.test(title) || (DUTIES.test(text) && PROFILE.test(text));
+}
+
 export async function site(board: BoardRef, keep?: Keep, wanted?: Wanted): Promise<NormalizedOffer[]> {
   const listing = await text(board.token);
   if (listing === null) throw new Error("career page unreachable");
@@ -116,15 +128,21 @@ export async function site(board: BoardRef, keep?: Keep, wanted?: Wanted): Promi
   }
   // Titles visible on the list spare the requests no search could use.
   const toRead = links.filter((l) => !wanted || !l.label || l.label.length > 120 || wanted(l.label)).slice(0, MAX_JOBS);
-  const out: NormalizedOffer[] = [];
+  const structured: NormalizedOffer[] = [];
+  const plain: NormalizedOffer[] = [];
+  let publishes = false;
   for (let i = 0; i < toRead.length; i += PARALLEL) {
     const pages = await Promise.all(toRead.slice(i, i + PARALLEL).map(async (l) => ({ url: l.url, html: await text(l.url) })));
     for (const p of pages) {
       // The structured JobPosting when the page has one, else the page itself read as a posting.
-      const offer = p.html ? (fromJsonLd(p.html, p.url) ?? fromHtmlPage(p.html, p.url)) : null;
+      const posting = p.html ? fromJsonLd(p.html, p.url) : null;
+      if (posting) publishes = true;
+      const page = !posting && p.html ? fromHtmlPage(p.html, p.url) : null;
+      const offer = posting ?? (page && readsLikePosting(page.title, page.description) ? page : null);
       if (!offer || (keep && !keep(offer.places, offer.remote, offer.title))) continue;
-      out.push({ ...offer, sourceKey: `site:${board.token}`, company: { name: board.name, domain: board.domain ?? undefined, ats: "site", atsToken: board.token } });
+      (posting ? structured : plain).push({ ...offer, sourceKey: `site:${board.token}`, company: { name: board.name, domain: board.domain ?? undefined, ats: "site", atsToken: board.token } });
     }
   }
-  return out;
+  // A site that publishes JobPostings publishes one for each offer: its other pages are not offers.
+  return publishes ? structured : [...structured, ...plain];
 }
