@@ -81,6 +81,13 @@ describe("contrat, séniorité, expérience", () => {
     expect(detectContract("Product Manager", "Full-time")).toBe("cdi");
     expect(detectContract("Product Management Intern", "Full-time")).toBe("stage");
     expect(detectContract("Product Manager")).toBe("unknown");
+    // "Contractor" in a field, contradicted or not confirmed by the posting, is not a freelance mission.
+    expect(detectContract("Product Builder", "contractor", "Conseil 100% indépendant. Rejoins nos équipes à Paris.")).toBe("unknown");
+    expect(detectContract("Product Owner", "contractor", "Poste en CDI à Lyon.")).toBe("cdi");
+    expect(detectContract("Product Owner", "full-time contractor", "Rejoins-nous.")).toBe("cdi");
+    expect(detectContract("Product Designer", "contractor", "Mission freelance, TJM à définir.")).toBe("freelance");
+    expect(detectContract("Conseiller vente immobilier (H/F)", "contractor", "Rejoignez notre agence.")).toBe("freelance");
+    expect(detectContract("Conseiller immobilier", "contractor", "Vous exercez sous le statut d'agent commercial indépendant.")).toBe("freelance");
     expect(detectContract("Product Manager", null, "Profil : première expérience (stage ou alternance acceptés). CDI.")).toBe("cdi");
     expect(detectContract("Product Manager", null, "Profil : première expérience en stage appréciée.")).toBe("unknown");
   });

@@ -60,6 +60,7 @@ describe("a page without the structured posting", () => {
     expect(readsLikePosting("Technical Product Manager", "Notre histoire.")).toBe(false);
     expect(readsLikePosting("Careers in Core Business Services", text)).toBe(false);
     expect(readsLikePosting("Jobs en Gestion de projet & Changement en France", text)).toBe(false);
+    expect(readsLikePosting("Insertion : 61 % des apprentis du CAP au BTS en emploi", text)).toBe(false);
     expect(readsLikePosting("Cabinet de recrutement Product Manager", text)).toBe(false);
   });
 });

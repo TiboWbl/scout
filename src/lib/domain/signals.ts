@@ -33,6 +33,12 @@ export function isVie(title: string, description = ""): boolean {
   return /(^|[^A-Za-z])(V\.I\.E\.?|VIE)(?![A-Za-z])/.test(title) && !/\b(DE|D'|DU|LA|EN) VIE\b|\bVIE (SOCIALE|SCOLAIRE|QUOTIDIENNE|ETUDIANTE|ÉTUDIANTE|SERIE|SÉRIE)\b/i.test(title);
 }
 
+// "Contractor" in a source's field often stands for "contract", permanent jobs included: it counts only when
+// the posting itself speaks of independent work ("cabinet indépendant" says nothing of the contract).
+const INDEPENDENT = /\b(freelances?|contractors?|portage|auto-?entrepreneur\w*|micro-?entrepreneur\w*|self-employed|agent commercial|agents commerciaux|mandataires?|tjm|en independant|(statut|travailleu\w+|consultant\w*|conseill\w+|agents?|negociat\w+|profession\w*|activite)[^.\n]{0,25}independant\w*)\b/;
+// Estate agents paid by a network are independent, even when the posting leaves it unsaid.
+const ESTATE_AGENT = /\b(conseill\w*|agents?|negociat\w*|consultant\w*)\b.*\b(immobili\w*|transactions?|location)\b|\bagent commercial\b/;
+
 export function detectContract(title: string, explicit?: string | null, description = ""): Contract | "unknown" {
   if (isVie(title, description)) return "vie";
   // A title saying "Intern" or "Alternance" beats a generic "Full-time" ATS field.
@@ -42,12 +48,14 @@ export function detectContract(title: string, explicit?: string | null, descript
   // job is on offer, the others are other ways in.
   const listed = norm(explicit ?? "").split(/\s*[/|,;]\s*/);
   if (listed.length > 1 && listed.some((p) => /^(cdi|permanent|full[- ]time job|contrat a duree indeterminee)$/.test(p))) return "cdi";
+  const d = norm(description);
+  const independent = INDEPENDENT.test(d) || ESTATE_AGENT.test(t);
   for (const text of [explicit ?? "", title]) {
     const n = norm(text);
     if (!n) continue;
-    for (const [re, contract] of CONTRACT_PATTERNS) if (re.test(n)) return contract;
+    const found = CONTRACT_PATTERNS.find(([re, c]) => re.test(n) && (c !== "freelance" || independent))?.[1];
+    if (found) return found;
   }
-  const d = norm(description);
   // A stated contract, anywhere in the text: "Contrat : CDI", "type de contrat : stage", "… en stage".
   const full = norm(description);
   const stated = STATED_CONTRACT.map((re) => re.exec(full)?.[1]).find(Boolean);

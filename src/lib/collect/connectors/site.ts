@@ -113,7 +113,7 @@ const PROFILE = /\b(profil|requirements|qualifications|about you|what we.re look
 // A page without a JobPosting is as often an article or a list ("Careers in Core Business Services") as an
 // offer: its title names a contract, or its text says both the duties and the profile sought.
 export function readsLikePosting(title: string, text: string): boolean {
-  if (GENERIC_TITLE.test(title.trim())) return false;
+  if (GENERIC_TITLE.test(title.trim()) || /\d ?%|\?\s*$/.test(title)) return false;
   return TITLE_MARK.test(title) || (DUTIES.test(text) && PROFILE.test(text));
 }
 
