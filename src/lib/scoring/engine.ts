@@ -64,7 +64,7 @@ const SENIORITY_RULES_AT = "2026-12-22T17:03:00Z";
 // When the sort's rules (lib/scoring/rules) last changed: verdicts given before are given again, rules
 // being instant and free. Without it, a fixed rule only reached offers sorted after the fix ("Médecin du
 // travail" kept as a way in at a favourite company). Move it forward with every change of the rules.
-export const SORT_RULES_AT = "2026-12-22T17:09:00Z";
+export const SORT_RULES_AT = "2026-12-22T17:13:00Z";
 export const INVENTED_REASON = "L'intitulé ressemble à ton métier, mais l'offre décrit un autre métier.";
 export const EXCERPT_REASON = "Annonce incomplète : Scout n'a pu en lire qu'un extrait, il ne juge pas une offre sans l'avoir lue en entier.";
 import { precisePlaces } from "@/lib/domain/geo";
@@ -219,13 +219,13 @@ export async function runScoring(db: SupabaseClient, userId: string, budgetMs = 
   if (experienceYears !== null && experienceYears <= STARTER_YEARS) {
     const { data: top } = await db
       .from("offer_scores")
-      .select("offer_id, level, watch, offer:offers!inner(title, experience_min_years, experience_level, seniority_estimate)")
+      .select("offer_id, level, watch, offer:offers!inner(title, experience_min_years, experience_level, experience_quote, seniority_estimate)")
       .eq("user_id", userId)
       .eq("criteria_version", version)
       .in("level", ["coeur", "solide"]);
     for (const r of top ?? []) {
-      const o = r.offer as unknown as { title: string; experience_min_years: number | null; experience_level: string | null; seniority_estimate: string | null };
-      const next = forStarter({ level: r.level, watch: r.watch }, { years: experienceYears, stated: o.experience_min_years, juniorSignal: juniorSignal(o.title, o.experience_level), seniority: o.seniority_estimate });
+      const o = r.offer as unknown as { title: string; experience_min_years: number | null; experience_level: string | null; experience_quote: string | null; seniority_estimate: string | null };
+      const next = forStarter({ level: r.level, watch: r.watch }, { years: experienceYears, stated: o.experience_min_years ?? wishedYears(o), juniorSignal: juniorSignal(o.title, o.experience_level), seniority: o.seniority_estimate });
       if (next.level !== r.level) await db.from("offer_scores").update({ level: next.level, watch: next.watch }).eq("user_id", userId).eq("criteria_version", version).eq("offer_id", r.offer_id);
     }
   }
