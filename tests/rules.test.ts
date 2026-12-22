@@ -39,6 +39,11 @@ describe("tri par règles", () => {
     expect(j.experience_years).toBeNull();
     expect(j.watch[0]).toMatch(/^3 ans d'expérience souhaités, pas exigés/);
   });
+  it("« solide expérience » écrite : jamais « ouvert aux débutants » à côté", () => {
+    const j = ruleJudgement({ ...offer("Junior Product Manager"), experience_level: "experienced" }, facts({ beginners: true }), false, ctx);
+    expect(j.why).not.toMatch(/débutants/);
+    expect(j.level).toBe("solide");
+  });
   it("une passerelle est un tremplin", () => {
     expect(ruleJudgement(offer("Product Owner"), facts({ job: "Product Owner" }), false, ctx).level).toBe("tremplin");
   });

@@ -143,7 +143,9 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
   const gap = estimated !== null && years !== null ? estimated - years : 0;
   const must = missingMust(f.musts, ctx.cv);
   const chances = Math.max(10, (gap <= 0 ? 80 : gap <= 1 ? 60 : gap <= 2 ? 40 : 20) - (must ? 30 : 0));
-  const reach = f.beginners || f.level === "junior" || offer.experience_level === "junior" || (asked !== null && years !== null && asked <= years);
+  // "Strong experience" written in the text: never "ouvert aux débutants" beside it, whatever the title.
+  const experienced = offer.experience_level === "experienced" && asked === null;
+  const reach = !experienced && (f.beginners || f.level === "junior" || offer.experience_level === "junior" || (asked !== null && years !== null && asked <= years));
 
   const derived = deriveLevel({ match, sector, trap, dealBreaker: null, chances, favorite, reach }, criteria);
   let level = derived.level;

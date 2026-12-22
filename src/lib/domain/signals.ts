@@ -178,6 +178,9 @@ const FIELD_FIRST = /\b(premiere|1ere) experience (en|dans|chez|sur|d['’ ]une?
 // "Work with experienced PMs" describes the team, not the person sought.
 const COLLEAGUES = /\b(with|alongside|from|by|of|other|our|avec|and)\s+(a |an |some |very |highly )?$/;
 
+// "Encadrant des profils juniors": the people led, not the person sought.
+const MANAGES = /\b(encadr\w*|coach\w*|mentor\w*|manag\w*|pilot\w*)\b[^.\n]{0,30}$/;
+
 function levelFound(n: string): { level: ExperienceLevel; at: number; end: number } | null {
   let experienced: { at: number; end: number } | null = null;
   for (const m of n.matchAll(new RegExp(EXPERIENCED_TEXT, "g"))) {
@@ -189,7 +192,8 @@ function levelFound(n: string): { level: ExperienceLevel; at: number; end: numbe
     break;
   }
   // Junior wins when both appear ("junior ou confirmé"), unless its only sign is a field's first experience.
-  const junior = JUNIOR_TEXT.exec(n.replace(FIELD_FIRST, (m) => " ".repeat(m.length))) ?? (experienced ? null : FIELD_FIRST.exec(n));
+  const own = [...n.replace(FIELD_FIRST, (m) => " ".repeat(m.length)).matchAll(new RegExp(JUNIOR_TEXT, "g"))].find((m) => !(/^(profil|poste)/.test(m[0]) && MANAGES.test(n.slice(Math.max(0, m.index - 50), m.index))));
+  const junior = own ?? (experienced ? null : FIELD_FIRST.exec(n));
   if (junior) return { level: "junior", at: junior.index, end: junior.index + junior[0].length };
   return experienced ? { level: "experienced", ...experienced } : null;
 }

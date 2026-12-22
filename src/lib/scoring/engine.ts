@@ -31,7 +31,8 @@ export function rulesRow(
   const years = o.ctx.experienceYears;
   const row = forStarter(withEnglish(scoreRow(base, offer.id, o.outOfZone, o.gap, judged, years, offer.experience_min_years, null, offer.contract, o.ctx.criteria.contracts, offer.company_id), o.inEnglish), {
     years,
-    stated: offer.experience_min_years ?? judged.experience_years,
+    // Years written, even as a wish, say more than an estimate.
+    stated: offer.experience_min_years ?? judged.experience_years ?? wishedYears(offer),
     juniorSignal: juniorSignal(offer.title, offer.experience_level),
     seniority: judged.seniority,
   });
@@ -63,12 +64,12 @@ const SENIORITY_RULES_AT = "2026-12-22T17:03:00Z";
 // When the sort's rules (lib/scoring/rules) last changed: verdicts given before are given again, rules
 // being instant and free. Without it, a fixed rule only reached offers sorted after the fix ("Médecin du
 // travail" kept as a way in at a favourite company). Move it forward with every change of the rules.
-export const SORT_RULES_AT = "2026-12-22T17:03:00Z";
+export const SORT_RULES_AT = "2026-12-22T17:09:00Z";
 export const INVENTED_REASON = "L'intitulé ressemble à ton métier, mais l'offre décrit un autre métier.";
 export const EXCERPT_REASON = "Annonce incomplète : Scout n'a pu en lire qu'un extrait, il ne juge pas une offre sans l'avoir lue en entier.";
 import { precisePlaces } from "@/lib/domain/geo";
 import { MIN_INTERVAL_MS } from "@/lib/llm";
-import { detectContract } from "@/lib/domain/signals";
+import { detectContract, wishedYears } from "@/lib/domain/signals";
 import { isEnglishPosting, missingLanguage, requiresNativeEnglish, speaksNativeEnglish } from "@/lib/domain/languages";
 import { inventedRoleWords, isTraining, titleRelevance } from "./relevance";
 import { roleFamily, ruleContext, ruleJudgement, type RuleContext, type StoredFacts } from "./rules";

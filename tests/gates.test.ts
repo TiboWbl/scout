@@ -406,6 +406,8 @@ describe("la phrase exacte, et ce qui n'est que souhaité", async () => {
     expect(detectExperience("7+ years of field sales experience (data technology preferred)").min).toBe(7);
   });
   it("les collègues expérimentés ne sont pas une demande", () => {
+    expect(detectExperienceLevel("Encadrant des profils juniors et confirmés dans leurs projets.")).toBeNull();
+    expect(detectExperienceLevel("Poste ouvert aux profils juniors.")).toBe("junior");
     expect(detectExperienceLevel("You will work with experienced PMs and engineers.")).toBeNull();
     expect(detectExperienceLevel("We are looking for an experienced PM.")).toBe("experienced");
   });

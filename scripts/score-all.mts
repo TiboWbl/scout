@@ -42,6 +42,11 @@ for (const { id } of profiles ?? []) {
     }
     judged += progress.scoredNow;
     if (progress.remaining === 0) break;
+    // Only offers not read yet are left: they wait for the next reading, calling again changes nothing.
+    if (progress.scoredNow === 0 && process.env.SORT_MODE !== "llm") {
+      unfinished++;
+      break;
+    }
     if (call === 39) unfinished++;
   }
 }
