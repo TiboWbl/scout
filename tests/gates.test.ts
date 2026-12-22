@@ -86,6 +86,11 @@ describe("contrat, séniorité, expérience", () => {
     expect(detectContract("Product Owner", "contractor", "Poste en CDI à Lyon.")).toBe("cdi");
     expect(detectContract("Product Owner", "full-time contractor", "Rejoins-nous.")).toBe("cdi");
     expect(detectContract("Product Designer", "contractor", "Mission freelance, TJM à définir.")).toBe("freelance");
+    expect(detectContract("Consultant en transformation digitale, immobilier", "contractor", "Rejoignez notre cabinet.")).toBe("unknown");
+    // A sentence left from another posting, in one that speaks of a permanent job or of no internship.
+    expect(detectContract("Consultant", null, "Vous recherchez un CDI dans le conseil. Formé sur toute la durée du stage.")).toBe("cdi");
+    expect(detectContract("Consultant", null, "Formé sur toute la durée du stage.")).toBe("unknown");
+    expect(detectContract("Consultant", null, "Un stage de 6 mois. La durée du stage est flexible.")).toBe("stage");
     expect(detectContract("Conseiller vente immobilier (H/F)", "contractor", "Rejoignez notre agence.")).toBe("freelance");
     expect(detectContract("Conseiller immobilier", "contractor", "Vous exercez sous le statut d'agent commercial indépendant.")).toBe("freelance");
     expect(detectContract("Product Manager", null, "Profil : première expérience (stage ou alternance acceptés). CDI.")).toBe("cdi");

@@ -127,6 +127,13 @@ async function activeRows(db: SupabaseClient, engines: boolean) {
   return engines ? rows : rows.filter((r) => !r.sources.every((s) => ENGINES.includes(s)));
 }
 
+// A forum or an agency reposts an offer with its own introduction on top: same title, and a long passage of
+// the employer's text found word for word in the copy.
+export const repeats = (copy: string, original: string) => {
+  const passage = slug(original).slice(600, 1200);
+  return passage.length === 600 && slug(copy).includes(passage);
+};
+
 export async function mergeEngineCopies(db: SupabaseClient, { dryRun = false } = {}) {
   const [copies, own] = await Promise.all([activeRows(db, true), activeRows(db, false)]);
   const byTitle = new Map<string, string[]>();
@@ -138,7 +145,7 @@ export async function mergeEngineCopies(db: SupabaseClient, { dryRun = false } =
     const { data } = await db.from("offers").select("id, description").in("id", ids.slice(i, i + 100));
     for (const o of data ?? []) texts.set(o.id as string, (o.description as string | null) ?? "");
   }
-  const same = [...new Set(pairs.filter(([c, o]) => (texts.get(c) ?? "").length >= EXCERPT_LENGTH && sameText(texts.get(c)!, texts.get(o) ?? "")).map(([c]) => c))];
+  const same = [...new Set(pairs.filter(([c, o]) => (texts.get(c) ?? "").length >= EXCERPT_LENGTH && (sameText(texts.get(c)!, texts.get(o) ?? "") || repeats(texts.get(c)!, texts.get(o) ?? ""))).map(([c]) => c))];
   const { data: followed } = same.length ? await db.from("applications").select("offer_id").in("offer_id", same) : { data: [] };
   const keep = new Set((followed ?? []).map((a) => a.offer_id as string));
   const merged = same.filter((id) => !keep.has(id));

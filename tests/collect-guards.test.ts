@@ -17,3 +17,13 @@ describe("ne jamais retirer une offre encore ouverte", () => {
     expect(seenOpenAt({ sources: ["adzuna"], last_seen_at: seen, open_checked_at: seen })).toBe(seen);
   });
 });
+
+describe("an offer reposted with another introduction", () => {
+  it("is recognised by a long passage of the original", async () => {
+    const { repeats } = await import("@/lib/collect/complete");
+    const original = Array.from({ length: 300 }, (_, i) => `mission${i}`).join(" ");
+    expect(repeats(`Organisateur de forums, nous accompagnons un cabinet. ${original}`, original)).toBe(true);
+    expect(repeats(original.replace(/mission7/g, "tache"), original)).toBe(false);
+    expect(repeats("Une annonce courte.", "Une annonce courte.")).toBe(false);
+  });
+});

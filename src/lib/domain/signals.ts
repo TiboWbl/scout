@@ -17,7 +17,8 @@ const CONTRACT_PATTERNS: [RegExp, Contract][] = [
 // describes the candidate, not the contract, and must not turn a CDI into an internship.
 const DESCRIPTION_PATTERNS: [RegExp, Contract][] = [
   // "ton stage", "ce stage": the posting speaks of itself as an internship, before any CDI mention.
-  [/\b(ton|ce|votre|du|ton futur) stage\b|\bstage de fin d'etudes\b/, "stage"],
+  [/\b(?:vous recherchez|tu recherches|tu cherches|vous cherchez) un cdi\b/, "cdi"],
+  [/\b(ton|ce|votre|ton futur) stage\b|\bstage de fin d'etudes\b|\bdu stage\b[^]*\bstage\b|\bstage\b[^]*\bdu stage\b/, "stage"],
   [/\b(cdi|contrat a duree indeterminee)\b/, "cdi"],
   [/\b(cdd|contrat a duree determinee|fixed[- ]term contract)\b/, "cdd"],
   [/\b(offre de stage|stage de \d+ ?mois|stage d'une duree|stage de fin d'etudes de \d+|\d+[- ]month internship|internship of \d+)\b/, "stage"],
@@ -37,7 +38,7 @@ export function isVie(title: string, description = ""): boolean {
 // the posting itself speaks of independent work ("cabinet indépendant" says nothing of the contract).
 const INDEPENDENT = /\b(freelances?|contractors?|portage|auto-?entrepreneur\w*|micro-?entrepreneur\w*|self-employed|agent commercial|agents commerciaux|mandataires?|tjm|en independant|(statut|travailleu\w+|consultant\w*|conseill\w+|agents?|negociat\w+|profession\w*|activite)[^.\n]{0,25}independant\w*)\b/;
 // Estate agents paid by a network are independent, even when the posting leaves it unsaid.
-const ESTATE_AGENT = /\b(conseill\w*|agents?|negociat\w*|consultant\w*)\b.*\b(immobili\w*|transactions?|location)\b|\bagent commercial\b/;
+const ESTATE_AGENT = /^(?!.*\b(digital\w*|numerique|data|it|si)\b).*\b(conseill\w*|agents?|negociat\w*|consultant\w*)\b.*\b(immobili\w*|transactions?|location)\b|\bagent commercial\b/;
 
 export function detectContract(title: string, explicit?: string | null, description = ""): Contract | "unknown" {
   if (isVie(title, description)) return "vie";
