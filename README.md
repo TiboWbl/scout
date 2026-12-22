@@ -2,6 +2,8 @@
 
 Toute sa recherche d'emploi dans un seul onglet, quel que soit le métier : les offres qui correspondent vraiment, expliquées, ce que son marché demande, un CV prêt pour les ATS et le suivi des candidatures. Calme, transparent, gratuit, multi-utilisateurs.
 
+Scout complète LinkedIn, Indeed ou Welcome to the Jungle sans les remplacer : ces plateformes n'offrent pas d'accès légal et gratuit à leurs annonces. Scout ne voit donc qu'une partie du marché.
+
 **Démo, sans compte : [scout-tibow.vercel.app/demo](https://scout-tibow.vercel.app/demo)** (profil fictif, offres réelles, exactement le site).
 
 La spécification complète, source de vérité produit et technique, est dans [SPEC.md](SPEC.md).
@@ -9,14 +11,17 @@ La spécification complète, source de vérité produit et technique, est dans [
 ## Ce que fait Scout
 
 - **Inscription en langage naturel** : quelques phrases, et un CV en option, deviennent des critères modifiables (métier, intitulés équivalents FR/EN, passerelles, zone, contrats, expérience). « Explorer d'autres métiers » propose des métiers voisins à partir de ce qu'on aime, avec le nombre d'offres ouvertes aux débutants. Connexion Google ou code par email. Le nom et les coordonnées sont retirés du CV avant tout envoi à l'IA.
-- **Collecte légale et large** : API et flux publics de 12 ATS (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Teamtailor, Personio, Polymer, DigitalRecruiters, Welcome Kit, Workday), sites carrière propres (fiche schema.org `JobPosting`, ou la page elle-même, et les listes plus fines du plan du site quand la liste principale est coupée), moteurs Adzuna et Jooble. Les extraits des moteurs sont complétés par l'annonce entière, revérifiés tous les 3 jours (offres fermées archivées), et fusionnés avec la page de l'employeur quand c'est la même annonce.
-- **Tri fiable, en deux temps** :
-  1. des **portes** déterministes : zone, contrat, expérience (années ou mots : « profil junior », « expérience significative »), intitulé proche du métier ; les formations ne sont pas des offres ;
-  2. un **LLM** qui juge le poste réel en répondant à des questions factuelles ; le niveau (Coup de cœur, Solide, Tremplin, Écartée) en découle par une règle fixe. Une exclusion cite l'offre mot pour mot, les faits affichés (expérience, contrat, salaire) sont vérifiés dans le texte, et une raison qui invente le métier (« monteur vidéo » pour un monteur de vélos) est détectée.
+- **Collecte légale et large** : API et flux publics de 11 ATS (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Teamtailor, Personio, Polymer, DigitalRecruiters, Welcome Kit), sites carrière propres (fiche schema.org `JobPosting`, ou la page elle-même, et les listes plus fines du plan du site quand la liste principale est coupée), moteurs Adzuna et Jooble. Les extraits des moteurs sont complétés par l'annonce entière, revérifiés tous les 3 jours (offres fermées archivées), et fusionnés avec la page de l'employeur quand c'est la même annonce. Le connecteur Workday existe aussi, mais Workday refuse les lectures automatiques depuis le 15 novembre 2026.
+- **L'IA lit, les règles trient** (depuis le 6 décembre 2026) :
+  1. des **portes** fixes écartent d'abord ce qui sort de la recherche : zone, contrat, expérience, intitulé trop éloigné du métier, formations ;
+  2. l'**IA lit chaque offre restante une seule fois, pour tout le monde**, et n'y relève que des faits : métier réel d'après les missions, niveau, années demandées, prérequis, secteur. Elle ne sait rien de la personne. Une citation introuvable dans l'annonce est jetée ;
+  3. des **règles écrites** comparent ces faits à la recherche de chacun et donnent le niveau (Coup de cœur, Solide, Tremplin, Écartée) avec sa raison. Même offre, même recherche : même résultat.
+
+  Avant de basculer, les deux méthodes ont été comparées sur 722 offres déjà jugées par l'IA : 69 % de verdicts identiques, 74 % d'accord sur garder ou écarter (`npm run compare`). Seule exception aujourd'hui : une offre ajoutée à la main est encore jugée par l'IA, avec les mêmes portes.
 - **Offres** : sélection expliquée, offres écartées avec leur raison, et dans le détail « Ce que l'annonce ne dit pas » (republiée, en ligne depuis longtemps, compétences seulement souhaitées) et un kit de candidature (message au recruteur, lettre).
-- **Mon marché** : ce que demandent vraiment les offres du métier, compté par des règles dans les textes complets, jamais estimé par l'IA. Les compétences les plus citées face au CV (« 9/12 »), l'expérience réellement demandée, les salaires affichés, les contrats, le télétravail, qui recrute, et l'évolution semaine après semaine. Carte publique partageable.
+- **Mon marché** : ce que demandent vraiment les offres du métier, compté par des règles dans les textes complets, jamais estimé par l'IA. Les compétences les plus citées face au CV (« 9/12 »), l'expérience réellement demandée, les salaires affichés, qui recrute, et l'évolution semaine après semaine.
 - **Mon CV** : test ATS sur 100 selon une grille transparente, lecture recruteur, lignes à renforcer, comparaison à une offre.
-- **Suivi** : kanban des candidatures, relances, préparation d'entretien.
+- **Suivi** : ce qu'il y a à faire maintenant (entretien à préparer, relance à copier), la semaine en trois chiffres, et les candidatures en liste triée par urgence ou en colonnes.
 - **Email quotidien** des coups de cœur, **offres trouvées ailleurs** ajoutées par lien ou texte, **espace admin** (santé des sources, utilisateurs et dernière visite, chiffres agrégés).
 
 ## Fiabilité
@@ -32,8 +37,8 @@ Tout ce que Scout affiche doit pouvoir être vérifié dans les offres elles-mê
 ## Architecture
 
 ```
-GitHub Actions (3 fois par jour) ──► collecte ──► tri ──► marché ──► email ──► démo
-   ATS · sites carrière · moteurs        │
+GitHub Actions (3 fois par jour) ──► collecte ──► lecture IA ──► tri ──► marché ──► email ──► démo
+   ATS · sites carrière · moteurs        │        (aussi chaque heure)
                                          ▼
                               Supabase Postgres  ◄──  Next.js sur Vercel (Paris)
                      offres, entreprises (partagées)    tri à la demande après un
@@ -44,7 +49,7 @@ GitHub Actions (3 fois par jour) ──► collecte ──► tri ──► marc
 |---|---|
 | `src/lib/collect` | Connecteurs, normalisation, dédoublonnage, complétion et revérification des offres |
 | `src/lib/domain` | Critères (zod), géographie, détecteurs (contrat, expérience, salaire, télétravail) |
-| `src/lib/scoring` | Portes, pertinence des intitulés, jugement LLM, garde-fous après le jugement |
+| `src/lib/scoring` | Portes, pertinence des intitulés, lecture des faits par l'IA (`facts.ts`), règles de tri (`rules.ts`), garde-fous |
 | `src/lib/market` | Comptage du marché, photos quotidiennes, conseils construits à partir des chiffres |
 | `src/lib/cv` | Grille ATS et lecture recruteur |
 | `src/lib/llm` | Sources d'IA gratuites essayées dans l'ordre (Groq, modèle ouvert local), file d'attente au rythme des quotas |
@@ -81,7 +86,7 @@ npm run dev
 
 **IA**
 - Groq : crée une clé gratuite (sans carte) sur console.groq.com, dans `GROQ_API_KEY`.
-- Modèle local (facultatif) : installe Ollama, lance `ollama pull qwen2.5:7b-instruct`, puis `OLLAMA_URL=http://127.0.0.1:11434`. Le passage planifié l'utilise en secours.
+- Modèle local (facultatif) : installe Ollama, lance `ollama pull qwen2.5:3b-instruct`, puis `OLLAMA_URL=http://127.0.0.1:11434`. Le passage planifié l'utilise en secours.
 - L'API gratuite de Mistral a pris fin en novembre 2026 ; `MISTRAL_API_KEY` reste possible avec une clé payante.
 
 **Autres variables** (voir `.env.local.example`)
@@ -97,7 +102,9 @@ npm run dev
 |---|---|
 | `npm run collect` | Une passe de collecte complète (comptes agrégés en sortie) |
 | `npm run discover` | Agrandit l'annuaire de pages carrière |
-| `npm run score:all` | Trie les nouvelles offres pour chaque profil |
+| `npm run facts` | Lit les nouvelles offres avec l'IA, une fois pour tous |
+| `npm run score:all` | Trie les nouvelles offres pour chaque profil, par règles |
+| `npm run compare` | Compare le tri par règles aux anciens jugements de l'IA |
 | `npm run market` | Calcule la photo du jour du marché de chaque profil |
 | `npm run digest` | Envoie l'email des coups de cœur |
 | `npm run demo:seed` | Prépare le profil de démonstration |
@@ -105,10 +112,10 @@ npm run dev
 | `npm run brand` | Régénère le logo, les icônes et l'image de partage |
 | `npm run dry-run` | Collecte réelle et portes en mémoire, sans base, pour contrôler la qualité |
 | `npm test` | Tests unitaires et de non-régression (sans réseau ni LLM) |
-| `npm run test:llm` | Cas complets avec prompts (nécessite `MISTRAL_API_KEY`) |
+| `npm run test:llm` | Cas complets avec prompts (nécessite `MISTRAL_API_KEY`, une clé payante) |
 
 ## Confidentialité
 
 - **Le CV n'est pas conservé.** Il est lu dans le navigateur ; avant toute analyse, son texte est débarrassé du nom, de l'email, du téléphone, des liens et de l'adresse. Seuls un résumé, la liste des compétences qu'il cite et les analyses sont gardés, et chacun peut les supprimer.
 - **Les données privées sont isolées par la base elle-même** (row-level security) : profil, scores, actions et suivi.
-- **Les clés** sont uniquement en variables d'environnement ; chaque commit est vérifié avec gitleaks. Aucune donnée personnelle dans le code, les tests ou les logs.
+- **Les clés** sont uniquement en variables d'environnement ; l'historique du dépôt a été contrôlé avec gitleaks le 22 décembre 2026 : aucune vraie clé (une seule alerte, un identifiant inventé dans un test). Aucune donnée personnelle dans le code, les tests ou les logs.
