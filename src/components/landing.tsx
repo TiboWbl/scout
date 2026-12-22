@@ -64,9 +64,17 @@ export async function Landing({ notice = null }: { notice?: "error" | "deleted" 
         <p className="font-display text-2xl font-extrabold tracking-tight">
           Scout<span className="text-brand">.</span>
         </p>
-        <Link href="/confidentialite" className="text-sm text-muted hover:text-ink">
-          Confidentialité
-        </Link>
+        <div className="flex items-center gap-4 text-sm text-muted">
+          <span>
+            Par{" "}
+            <a href="https://portfolio-tibow.vercel.app/" className="underline underline-offset-2 hover:text-ink">
+              Thibaut Weibel
+            </a>
+          </span>
+          <Link href="/confidentialite" className="hover:text-ink">
+            Confidentialité
+          </Link>
+        </div>
       </header>
 
       <section className="my-auto grid grid-cols-1 items-center gap-10 py-10 lg:grid-cols-[1.05fr_1fr]">
