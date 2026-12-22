@@ -38,7 +38,8 @@ export function fromJsonLd(html: string, url: string): NormalizedOffer | null {
     }
     const job = findJobPosting(parsed);
     if (!job) continue;
-    const title = str(job.title).trim();
+    // Some sites encode it twice ("Conseil &amp;amp; Transformation").
+    const title = htmlToText(htmlToText(str(job.title))).replace(/\s+/g, " ").trim();
     if (!title) continue;
     const locs = (Array.isArray(job.jobLocation) ? job.jobLocation : [job.jobLocation]).filter(Boolean) as JsonLd[];
     const raw = locs

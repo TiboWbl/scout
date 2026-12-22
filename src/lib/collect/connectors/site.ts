@@ -11,7 +11,7 @@ const MAX_JOBS = 120;
 const PARALLEL = 6;
 const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; Scout job aggregator)", Accept: "text/html,application/xml", "Accept-Language": "fr-FR,fr;q=0.9" };
 // Paths that look like a single job page, not a list or a filter.
-const JOB_PATH = /\/(jobs?|offres?(-d-emploi)?|annonces?|emplois?|postes?|careers?|carrieres?|job-offers?|positions?|vacanc(y|ies)|opportunit(y|ies)|recrutement)\/[^?#]*[a-z0-9-]{6,}/i;
+const JOB_PATH = /\/((?:nos-|toutes-nos-|les-)?(?:offres?(?:-(?:d-?)?emplois?)?|annonces?|emplois?|postes?)|jobs?|careers?|carrieres?|job-offers?|positions?|vacanc(?:y|ies)|opportunit(?:y|ies)|recrutement)\/[^?#]*[a-z0-9-]{6,}/i;
 
 async function text(url: string): Promise<string | null> {
   const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: HEADERS, redirect: "follow" }).catch(() => null);
@@ -31,6 +31,8 @@ const entities = (s: string) =>
     .replace(/&amp;/g, "&");
 
 // Job links of a listing page, with their visible text (usually the title).
+export const isJobPath = (path: string) => JOB_PATH.test(path);
+
 export function jobLinks(html: string, pageUrl: string): { url: string; label: string }[] {
   const base = new URL(pageUrl);
   const out = new Map<string, string>();
@@ -50,6 +52,27 @@ export function jobLinks(html: string, pageUrl: string): { url: string; label: s
     if (!out.has(url.href) || label.length > (out.get(url.href)?.length ?? 0)) out.set(url.href, label);
   }
   return [...out].map(([url, label]) => ({ url, label }));
+}
+
+const MAX_LIST_PAGES = 10;
+export function nextPages(html: string, pageUrl: string): string[] {
+  const base = new URL(pageUrl);
+  let param = "";
+  let last = 0;
+  for (const m of html.matchAll(/href=["']([^"'#]*[?&;](page|paged|p)=(\d{1,3})[^"'#]*)["']/gi)) {
+    const url = URL.canParse(m[1].replace(/&amp;/g, "&"), base) ? new URL(m[1].replace(/&amp;/g, "&"), base) : null;
+    if (!url || url.hostname !== base.hostname || url.pathname.replace(/\/$/, "") !== base.pathname.replace(/\/$/, "")) continue;
+    param = m[2];
+    last = Math.max(last, Number(m[3]));
+  }
+  // Counted from 0 or 1 according to the site: the first page read again adds nothing, so the count starts
+  // at 1 on a site whose second page is "?page=1", at 2 otherwise.
+  const from = new RegExp(`[?&;]${param}=1(?!\\d)`).test(html) && !new RegExp(`[?&;]${param}=1(?!\\d)[^>]*>\\s*(?:<[^>]+>\\s*)*1\\s*<`).test(html) ? 1 : 2;
+  return param ? Array.from({ length: Math.min(MAX_LIST_PAGES, Math.max(0, last - from + 1)) }, (_, i) => {
+    const u = new URL(base);
+    u.searchParams.set(param, String(from + i));
+    return u.href;
+  }) : [];
 }
 
 // Job addresses from the site map: those robots.txt declares, then the usual places. Maps under the listing's
@@ -121,6 +144,16 @@ export async function site(board: BoardRef, keep?: Keep, wanted?: Wanted): Promi
   const listing = await text(board.token);
   if (listing === null) throw new Error("career page unreachable");
   let links = jobLinks(listing, board.token);
+  // The list goes on: "?page=1", "?page=2"… of the same address, read one after the other while they add offers.
+  if (links.length > 0) {
+    const known = new Set(links.map((l) => l.url));
+    for (const next of nextPages(listing, board.token)) {
+      const more = jobLinks((await text(next)) ?? "", board.token).filter((l) => !known.has(l.url));
+      if (more.length === 0) break;
+      for (const l of more) known.add(l.url);
+      links.push(...more);
+    }
+  }
   if (links.length === 0) links = await fromSitemap(board.token);
   else {
     const seen = new Set(links.map((l) => l.url));

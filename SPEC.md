@@ -74,7 +74,7 @@ Rétention : les descriptions des offres archivées depuis plus de 60 jours sont
     - toutes les puces sont modifiables.
   - Première sélection affichée immédiatement à partir du stock d'offres déjà collectées.
 - Pas d'option « coller des offres aimées » : la personnalisation passe par le bouton « Pas pour moi » et sa raison.
-- Le profil de chaque utilisateur alimente la collecte : ses intitulés et secteurs deviennent de nouvelles requêtes. Plus il y a d'utilisateurs, plus la couverture s'élargit.
+- Le profil de chaque utilisateur alimente la collecte : ses intitulés et secteurs deviennent de nouvelles requêtes. Jusqu'à 16 recherches par collecte sur Adzuna, réparties entre les personnes (10 sur Jooble, dont la clé gratuite est plus limitée). Une page carrière dont la liste continue (« ?page=2 ») est lue jusqu'à dix pages. Plus il y a d'utilisateurs, plus la couverture s'élargit.
 
 ## Ma recherche (paramètres)
 

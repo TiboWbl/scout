@@ -20,7 +20,9 @@ export type SourceReport = { source: string; seen: number; created: number; arch
 
 // Adzuna's free plan allows about 250 calls a day over five collections: 10 searches of 3 pages and
 // 15 favourite companies (one page each) per collection.
-const MAX_GENERATED_QUERIES = 10;
+const MAX_GENERATED_QUERIES = 16;
+// Jooble's free key allows fewer calls than Adzuna's: the first searches only.
+const JOOBLE_QUERIES = 10;
 const MAX_FAVORITE_QUERIES = 15;
 const COLOR_BATCH = 150;
 const RETENTION_DAYS = 60;
@@ -54,7 +56,7 @@ export async function runCollection(db: SupabaseClient, { log = () => {}, budget
   // Search engines first: they bring the most offers for the people actually using Scout.
   const engines: { source: string; run: () => Promise<NormalizedOffer[]> }[] = [];
   if (scope.queries.length && isAdzunaConfigured()) engines.push({ source: "adzuna", run: () => fetchAdzuna(scope.queries) });
-  if (scope.queries.length && isJoobleConfigured()) engines.push({ source: "jooble", run: () => fetchJooble(scope.queries) });
+  if (scope.queries.length && isJoobleConfigured()) engines.push({ source: "jooble", run: () => fetchJooble(scope.queries.slice(0, JOOBLE_QUERIES)) });
   reports.push(...(await Promise.all(engines.map((e) => collectSource(db, e.source, e.run, keep)))));
   // Sites carrying the offers of thousands of employers, read at their own pace beside the career pages.
   // They take minutes: the scheduled collection reads them, never the admin button's short one.

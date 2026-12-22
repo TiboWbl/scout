@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HUBS, hubLinks, hubOffer, isExpired } from "@/lib/collect/connectors/hubs";
-import { readsLikePosting } from "@/lib/collect/connectors/site";
+import { isJobPath, nextPages, readsLikePosting } from "@/lib/collect/connectors/site";
 import { acceptableBoard, atsFromText, teamtailorSite } from "@/lib/collect/resolve";
 import { parseCompanies } from "@/lib/collect/wikidata";
 
@@ -49,6 +49,22 @@ describe("recognising a company's recruiting software", () => {
     const html = '<script src="https://assets-aws.teamtailor-cdn.com/assets/cookies.js"></script>';
     expect(teamtailorSite({ url: "https://carrieres.acme.fr/jobs", html })).toEqual({ ats: "teamtailor", token: "carrieres.acme.fr" });
     expect(teamtailorSite({ url: "https://acme.teamtailor.com/", html })).toBeNull();
+  });
+});
+
+describe("the address of an offer", () => {
+  it("is recognised under the usual French folders", () => {
+    for (const p of ["/nos-offres/consultant-jobposting-3-7921", "/offres-emploi/product-owner-paris", "/offre-d-emploi/chef-de-projet", "/jobs/123456-product-manager"]) expect(isJobPath(p)).toBe(true);
+    for (const p of ["/nos-offres", "/nos-talents/portrait-de-camille", "/articles/le-processus-de-recrutement"]) expect(isJobPath(p)).toBe(false);
+  });
+});
+
+describe("a list on several pages", () => {
+  const list = "https://talents.example.com/nos-offres";
+  it("is read to its end, whether counted from 0 or from 1", () => {
+    expect(nextPages('<a href="?page=0">1</a><a href="?page=1">2</a><a href="?page=2">3</a>', list)).toEqual([`${list}?page=1`, `${list}?page=2`]);
+    expect(nextPages('<a href="?page=1">1</a><a href="?page=2">2</a><a href="?page=3">3</a>', list)).toEqual([`${list}?page=2`, `${list}?page=3`]);
+    expect(nextPages('<a href="/blog?page=4">4</a>', list)).toEqual([]);
   });
 });
 
