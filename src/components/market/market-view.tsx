@@ -24,8 +24,8 @@ export async function MarketView({ db, userId, base = "", metier }: { db: Supaba
   const page = await marketPage(db, userId, role);
   if (!page) {
     return (
-      <div className="px-1 pb-16 pt-3 md:px-2">
-        <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Ton marché</h1>
+      <div className="pb-8">
+        <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Ton marché</h1>
         <p className="mt-4 rounded-2xl bg-surface p-6 text-muted">Dis à Scout quel métier tu cherches, et il te montre ce que ses offres demandent vraiment.</p>
       </div>
     );
@@ -33,11 +33,11 @@ export async function MarketView({ db, userId, base = "", metier }: { db: Supaba
   const { today: m, trend, since, insights, cvKnown } = page;
   const first = role ? job(sought?.targetRoles[0] ?? "") || m.role : m.role;
   return (
-    <div className="px-1 pb-16 pt-3 md:px-2">
+    <div className="pb-8">
       <MarketTabs roles={[first, ...others]} current={role} base={base} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Ton marché : {m.role}</h1>
+          <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Ton marché : {m.role}</h1>
           <p className="mt-2 text-[15px] text-muted">
             Les offres dont l&apos;intitulé nomme {m.role} (junior, senior ou sans niveau), en France, tous contrats confondus, et aucun autre métier :{" "}
             <span className="font-semibold text-ink">{m.total.toLocaleString("fr-FR")} en ligne</span>, dont {m.newThisWeek} publiées cette semaine.
@@ -111,7 +111,7 @@ function CvAgainstMarket({ insights, mine, small }: { insights: MarketInsights; 
           <p className="mt-1 text-sm text-muted">Les {coverage.of} compétences les plus demandées dans ton métier, comparées à ton CV.</p>
         </div>
         <p className="text-right">
-          <span className="font-display text-4xl font-extrabold tabular-nums">
+          <span className="font-display text-4xl font-bold tabular-nums">
             {coverage.have}
             <span className="text-2xl text-muted">/{coverage.of}</span>
           </span>

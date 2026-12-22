@@ -61,8 +61,8 @@ export async function Landing({ notice = null }: { notice?: "error" | "deleted" 
   return (
     <main className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-6 md:px-8">
       <header className="flex items-center justify-between">
-        <p className="font-display text-2xl font-extrabold tracking-tight">
-          Scout<span className="text-brand">.</span>
+        <p className="font-display text-2xl font-bold tracking-tight text-brand">
+          Scout
         </p>
         <div className="flex items-center gap-4 text-sm text-muted">
           <span>
@@ -79,7 +79,7 @@ export async function Landing({ notice = null }: { notice?: "error" | "deleted" 
 
       <section className="my-auto grid grid-cols-1 items-center gap-10 py-10 lg:grid-cols-[1.05fr_1fr]">
         <div className="animate-rise">
-          <h1 className="font-display text-[44px] font-extrabold leading-[1.05] tracking-tight md:text-[56px]">Toute ta recherche d&apos;emploi dans un seul onglet.</h1>
+          <h1 className="font-display text-[44px] font-bold leading-[1.05] tracking-tight md:text-[56px]">Toute ta recherche d&apos;emploi dans un seul onglet.</h1>
           <p className="mt-4 max-w-lg text-[17px] leading-relaxed text-muted">
             Quel que soit ton métier, Scout trouve les offres qui te correspondent et t&apos;aide à décrocher l&apos;entretien.
             {pages >= 100 && <> Chaque jour, il lit les sites d&apos;emploi et, à la source, les pages carrière de {pages.toLocaleString("fr-FR")} entreprises.</>}

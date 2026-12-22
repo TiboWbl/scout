@@ -6,7 +6,7 @@ import { SCORE_SELECT, withoutEngineCopies, type FeedItem } from "@/lib/domain/f
 // Data for the Offres screen. The same loader serves a signed-in person (their own client, RLS) and
 // the public demo (service role, the demo persona's id): every query filters on the user explicitly.
 export async function loadFeed(db: SupabaseClient, userId: string) {
-  const { data: profile } = await db.from("profiles").select("criteria, criteria_version").eq("id", userId).single();
+  const { data: profile } = await db.from("profiles").select("criteria, criteria_version, display_name").eq("id", userId).single();
   const criteria = Criteria.parse(profile?.criteria ?? {});
   const version: number = profile?.criteria_version ?? 0;
 
@@ -66,6 +66,9 @@ export async function loadFeed(db: SupabaseClient, userId: string) {
 
   return {
     items,
+    firstName: (profile?.display_name as string | null) || null,
+    // The person's years of experience: each card compares what the offer asks with them.
+    years: criteria.experienceYears ?? null,
     openness: criteria.openness,
     pending,
     // Starting out (2 years or less): on the same day, offers open to a beginner come first within each level.

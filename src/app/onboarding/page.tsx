@@ -16,10 +16,10 @@ export default async function OnboardingPage() {
 
   return (
     <main className="mx-auto max-w-5xl px-5 py-12 md:py-16">
-      <p className="font-display text-2xl font-extrabold tracking-tight">
-        Scout<span className="text-brand">.</span>
+      <p className="font-display text-2xl font-bold tracking-tight text-brand">
+        Scout
       </p>
-      <h1 className="mt-8 font-display text-4xl font-extrabold leading-tight tracking-tight md:text-5xl">
+      <h1 className="mt-8 font-display text-4xl font-bold leading-tight tracking-tight md:text-5xl">
         {profile?.display_name ? `Bienvenue ${profile.display_name} !` : "Bienvenue !"}
       </h1>
       <p className="mt-3 max-w-2xl text-lg leading-relaxed text-muted">

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Inter } from "next/font/google";
+import { Figtree, Gabarito } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const bricolage = Bricolage_Grotesque({ variable: "--font-bricolage", subsets: ["latin"], weight: ["600", "700", "800"] });
+const figtree = Figtree({ variable: "--font-figtree", subsets: ["latin"] });
+const gabarito = Gabarito({ variable: "--font-gabarito", subsets: ["latin"] });
 
 // Vercel exposes the production domain; share images need absolute URLs.
 const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000";
@@ -27,7 +27,7 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem("scout-theme");if(t==="ligh
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // The theme picked in Paramètres is applied before the first paint (no flash of the other theme).
-    <html lang="fr" suppressHydrationWarning className={`${inter.variable} ${bricolage.variable} h-full antialiased`}>
+    <html lang="fr" suppressHydrationWarning className={`${figtree.variable} ${gabarito.variable} h-full antialiased`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

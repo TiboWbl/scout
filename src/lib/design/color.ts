@@ -82,8 +82,8 @@ function reach(h: number, s: number, startL: number, step: number, bg: string, t
 }
 
 const BASE = {
-  light: { ink: "#17151f", muted: "#544f60", button: "#17151f" },
-  dark: { ink: "#f4f2f7", muted: "#b9b4c6", button: "#f4f2f7" },
+  light: { ink: "#1c2b26", muted: "#4f5e58", button: "#1e6b52" },
+  dark: { ink: "#eff4f0", muted: "#b0bdb5", button: "#8fd3b4" },
 } as const;
 
 export type Mode = keyof typeof BASE;
@@ -121,11 +121,26 @@ export function tokens(accentHex: string | null | undefined, mode: Mode): Tokens
   return { ...surfaces, accent, checks, pass };
 }
 
+const mix = (hex: string, other: string, part: number) =>
+  "#" + hexToRgb(hex).map((v, i) => Math.round(v * part + hexToRgb(other)[i] * (1 - part)).toString(16).padStart(2, "0")).join("");
+
+// The four tones of the drawings above the offers, and their ground (see components/offers/scene-art.tsx).
+export function artTones(accentHex: string | null | undefined, mode: Mode) {
+  let c = accentHex ?? "#7d8b84";
+  // On a dark ground, a dark brand colour (navy, black) is lifted until the drawing reads.
+  if (mode === "dark") while (contrast(c, "#18201c") < 3.4) c = mix(c, "#ffffff", 0.88);
+  return mode === "light"
+    ? { bg: mix(c, "#ffffff", 0.2), a: mix(c, "#1c2b26", 0.72), b: mix(c, "#ffffff", 0.62), l: mix(c, "#ffffff", 0.36), w: "#ffffff" }
+    : { bg: mix(c, "#18201c", 0.3), a: mix(c, "#1c2b26", 0.92), b: mix(c, "#ffffff", 0.62), l: mix(c, "#ffffff", 0.42), w: "#e6ece7" };
+}
+
 // Inline CSS variables consumed by the `.tinted` class in globals.css.
 export function tintStyle(accentHex: string | null | undefined): Record<string, string> {
   const l = tokens(accentHex, "light");
   const d = tokens(accentHex, "dark");
+  const art = Object.fromEntries((["light", "dark"] as const).flatMap((m) => Object.entries(artTones(accentHex, m)).map(([k, v]) => [`--art-${k}-${m[0]}`, v])));
   return {
+    ...art,
     "--bg-l": l.bg, "--band-l": l.band, "--halo-l": l.halo, "--accent-l": l.accent,
     "--bg-d": d.bg, "--band-d": d.band, "--halo-d": d.halo, "--accent-d": d.accent,
   };

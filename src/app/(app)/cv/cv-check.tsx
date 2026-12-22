@@ -68,8 +68,8 @@ export function CvCheck({ history, offers, initialOfferId, demo = false, marketK
 
 
   return (
-    <div className="px-1 pb-16 pt-3 md:px-2">
-      <h1 className="font-display text-4xl font-extrabold md:text-5xl tracking-tight">Mon CV</h1>
+    <div className="pb-8">
+      <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Mon CV</h1>
       <p className="mt-2 text-[15px] text-muted">
         Le test ATS vérifie qu&apos;un logiciel de recrutement lit bien ton CV. La lecture recruteur dit ce qui convainc et ce qui manque.
       </p>
@@ -158,7 +158,7 @@ export function Results({ analysis, pdfUrl, marketKeywords = [] }: { analysis: A
       )}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-[14rem_1fr]">
         <div className="rounded-[22px] bg-violet-soft p-6 text-violet-ink">
-          <p className="font-display text-6xl font-extrabold tabular-nums">{result.total}</p>
+          <p className="font-display text-6xl font-bold tabular-nums">{result.total}</p>
           <p className="text-sm">sur 100, test ATS</p>
         </div>
         <div className="space-y-3 rounded-[22px] border border-line bg-surface p-5">
@@ -421,7 +421,7 @@ function OfferPicker({ offers, value, onChange }: { offers: OfferOption[]; value
       <span className="block truncate text-[12.5px] text-muted">
         {o.company}
         {o.place ? ` · ${o.place}` : ""}
-        {o.tracked ? " · dans ton suivi" : ""}
+        {o.tracked ? " · dans tes candidatures" : ""}
       </span>
     </span>
   );

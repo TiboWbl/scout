@@ -6,7 +6,7 @@ export type Level = "coeur" | "solide" | "tremplin" | "ecartee";
 
 export const LEVEL_LABELS: Record<Level, string> = {
   coeur: "Coup de cœur",
-  solide: "Solide",
+  solide: "Bonne piste",
   tremplin: "Tremplin",
   ecartee: "Écartée",
 };

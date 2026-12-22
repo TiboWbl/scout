@@ -4,10 +4,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import opentype from "opentype.js";
 import sharp from "sharp";
 
-const INK = "#17151f";
-const PAPER = "#fbfaf8";
-const VIOLET = "#6d5bf0"; // on light backgrounds
-const VIOLET_ON_DARK = "#8b7dff"; // same hue, enough contrast on ink
+const INK = "#1c2b26";
+const PAPER = "#f4f6f2";
+const GREEN = "#1e6b52"; // on light backgrounds
 
 // Google Fonts serves TrueType-flavoured WOFF to this (old) user agent; opentype.js reads it.
 async function font(family: string, axes: string): Promise<opentype.Font> {
@@ -18,11 +17,11 @@ async function font(family: string, axes: string): Promise<opentype.Font> {
   return opentype.parse(await (await fetch(url)).arrayBuffer());
 }
 
-const display = await font("Bricolage+Grotesque", "opsz,wght@96,800");
-const strong = await font("Inter", "wght@700");
-const semi = await font("Inter", "wght@600");
+const display = await font("Gabarito", "wght@700");
+const strong = await font("Figtree", "wght@700");
+const semi = await font("Figtree", "wght@600");
 
-type Mark = { d: string; width: number; dot: { cx: number; cy: number; r: number } };
+type Mark = { d: string; width: number };
 
 // Glyph by glyph, with the font's advances and kerning: opentype.js does not support every
 // substitution table of these fonts, and no ligature is needed for these few words.
@@ -58,38 +57,25 @@ function pathData(path: opentype.Path): string {
   return parts.join("");
 }
 
-// Word + round dot sitting on the baseline. dotScale > 1 enlarges the dot for tiny sizes.
-function mark(word: string, size: number, dotScale = 1): Mark {
+// The word alone, drawn from its left edge.
+function mark(word: string, size: number): Mark {
   const path = textPath(display, word, 0, size, size);
-  const bb = path.getBoundingBox();
-  const r = size * 0.105 * dotScale;
-  // Enough air between the last letter and the dot, even when the dot grows for tiny icons.
-  const gap = size * (0.05 + 0.03 * (dotScale - 1));
-  const cx = bb.x2 + gap + r;
-  return { d: pathData(path), width: cx + r, dot: { cx, cy: size - r, r } };
+  return { d: pathData(path), width: path.getBoundingBox().x2 };
 }
 
 function svg(width: number, height: number, inner: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${inner}</svg>`;
 }
 
-const placed = (m: Mark, x: number, y: number, ink: string, dot: string, cls = "") =>
-  `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><path${cls ? ` class="${cls}-ink"` : ""} d="${m.d}" fill="${ink}"/><circle${cls ? ` class="${cls}-dot"` : ""} cx="${m.dot.cx.toFixed(2)}" cy="${m.dot.cy.toFixed(2)}" r="${m.dot.r.toFixed(2)}" fill="${dot}"/></g>`;
+const placed = (m: Mark, x: number, y: number, ink: string) => `<path transform="translate(${x.toFixed(2)} ${y.toFixed(2)})" d="${m.d}" fill="${ink}"/>`;
 
-// Cap height of the S, to centre the monogram optically rather than on its line box.
-function sMetrics(size: number, dotScale: number) {
-  const m = mark("S", size, dotScale);
-  const bb = textPath(display, "S", 0, size, size).getBoundingBox();
-  return { m, top: bb.y1, bottom: size };
-}
-
-function squareIcon(px: number, { bg, ink, dot, radius = 0.22, dotScale = 1 }: { bg: string | null; ink: string; dot: string; radius?: number; dotScale?: number }) {
-  const size = px * 0.62;
-  const { m, top, bottom } = sMetrics(size, dotScale);
-  const x = (px - m.width) / 2;
-  const y = (px - (bottom - top)) / 2 - top;
+// The S centred on its own shape, both ways, rather than on its line box.
+function squareIcon(px: number, { bg, ink, radius = 0.22 }: { bg: string | null; ink: string; radius?: number }) {
+  const size = px * 0.72;
+  const path = textPath(display, "S", 0, size, size);
+  const bb = path.getBoundingBox();
   const rect = bg ? `<rect width="${px}" height="${px}" rx="${(px * radius).toFixed(2)}" fill="${bg}"/>` : "";
-  return svg(px, px, rect + placed(m, x, y, ink, dot));
+  return svg(px, px, rect + placed({ d: pathData(path), width: bb.x2 }, (px - bb.x1 - bb.x2) / 2, (px - bb.y1 - bb.y2) / 2, ink));
 }
 
 const png = (s: string, file: string) => sharp(Buffer.from(s)).png().toFile(file);
@@ -97,39 +83,28 @@ const png = (s: string, file: string) => sharp(Buffer.from(s)).png().toFile(file
 mkdirSync("public/brand", { recursive: true });
 mkdirSync("public/icons", { recursive: true });
 
-// Wordmark, black and white text, transparent background.
+// Wordmark, green and white, transparent background.
 const word = mark("Scout", 200);
 const pad = 24;
-const wordSvg = (ink: string, dot: string) => svg(Math.ceil(word.width + pad * 2), 200 + pad * 2, placed(word, pad, pad + 6, ink, dot));
-writeFileSync("public/brand/scout-wordmark-black.svg", wordSvg(INK, VIOLET));
-writeFileSync("public/brand/scout-wordmark-white.svg", wordSvg("#ffffff", VIOLET_ON_DARK));
+const wordSvg = (ink: string) => svg(Math.ceil(word.width + pad * 2), 200 + pad * 2, placed(word, pad, pad + 6, ink));
+writeFileSync("public/brand/scout-wordmark-black.svg", wordSvg(GREEN));
+writeFileSync("public/brand/scout-wordmark-white.svg", wordSvg("#ffffff"));
 
-// Monogram: the dot grows as the icon shrinks, so it stays visible in a browser tab.
-const dark = { bg: INK, ink: "#ffffff", dot: VIOLET_ON_DARK };
-const light = { bg: "#ffffff", ink: INK, dot: VIOLET };
-for (const [px, dotScale] of [[16, 1.6], [32, 1.35], [192, 1.1], [512, 1]] as const) {
-  await png(squareIcon(px, { ...dark, dotScale }), `public/icons/icon-${px}.png`);
-  await png(squareIcon(px, { ...light, dotScale }), `public/icons/icon-${px}-light.png`);
+// Monogram: a white S on the green tile, the same in light and dark browsers.
+const tile = { bg: GREEN, ink: "#ffffff" };
+const light = { bg: "#ffffff", ink: GREEN };
+for (const px of [16, 32, 192, 512]) {
+  await png(squareIcon(px, tile), `public/icons/icon-${px}.png`);
+  await png(squareIcon(px, light), `public/icons/icon-${px}-light.png`);
 }
 // iOS rounds the corners itself: full-bleed square.
-await png(squareIcon(180, { ...dark, radius: 0, dotScale: 1.1 }), "src/app/apple-icon.png");
+await png(squareIcon(180, { ...tile, radius: 0 }), "src/app/apple-icon.png");
+writeFileSync("src/app/icon.svg", squareIcon(32, tile));
 
-// Browser tab icon that follows the system theme.
-const tab = (() => {
-  const px = 32;
-  const size = px * 0.62;
-  const { m, top, bottom } = sMetrics(size, 1.35);
-  const x = (px - m.width) / 2;
-  const y = (px - (bottom - top)) / 2 - top;
-  const style = `<style>.bg{fill:${INK}}.s-ink{fill:#fff}.s-dot{fill:${VIOLET_ON_DARK}}@media (prefers-color-scheme: dark){.bg{fill:#fff}.s-ink{fill:${INK}}.s-dot{fill:${VIOLET}}}</style>`;
-  return svg(px, px, `${style}<rect class="bg" width="${px}" height="${px}" rx="7"/>${placed(m, x, y, "#fff", VIOLET_ON_DARK, "s")}`);
-})();
-writeFileSync("src/app/icon.svg", tab);
-
-// For the portfolio: the monogram on its dark tile, and on transparent backgrounds.
-await png(squareIcon(512, dark), "public/brand/scout-s-512.png");
-await png(squareIcon(512, { bg: null, ink: INK, dot: VIOLET }), "public/brand/scout-s-512-black-transparent.png");
-await png(squareIcon(512, { bg: null, ink: "#ffffff", dot: VIOLET_ON_DARK }), "public/brand/scout-s-512-white-transparent.png");
+// For the portfolio: the monogram on its tile, and on transparent backgrounds.
+await png(squareIcon(512, tile), "public/brand/scout-s-512.png");
+await png(squareIcon(512, { bg: null, ink: INK }), "public/brand/scout-s-512-black-transparent.png");
+await png(squareIcon(512, { bg: null, ink: "#ffffff" }), "public/brand/scout-s-512-white-transparent.png");
 
 // Share image (1200×627, LinkedIn's recommended size: a larger one is shrunk and blurred), used when the link is sent.
 // Seen as a thumbnail about 500 px wide and recompressed by LinkedIn: few words, large type, no thin
@@ -138,13 +113,13 @@ await png(squareIcon(512, { bg: null, ink: "#ffffff", dot: VIOLET_ON_DARK }), "p
 {
   const W = 1200;
   const H = 627;
-  const MUTED = "#47425a";
-  const LINE = "#e4e0ec";
+  const MUTED = "#4f5e58";
+  const LINE = "#dde4dc";
   const t = (f: opentype.Font, text: string, x: number, y: number, size: number, fill: string) => `<path transform="translate(${x} ${y})" d="${pathData(textPath(f, text, 0, 0, size))}" fill="${fill}"/>`;
   const width = (f: opentype.Font, text: string, size: number) => textPath(f, text, 0, 0, size).getBoundingBox().x2;
   const x = 76;
   const left =
-    placed(mark("Scout", 128), x - 4, 110, INK, VIOLET) +
+    placed(mark("Scout", 128), x - 4, 110, GREEN) +
     t(strong, "Les offres lues", x, 356, 58, INK) +
     t(strong, "à la source.", x, 424, 58, INK) +
     t(semi, "Triées et expliquées pour toi.", x, 500, 30, MUTED);
@@ -155,9 +130,9 @@ await png(squareIcon(512, { bg: null, ink: "#ffffff", dot: VIOLET_ON_DARK }), "p
   const offer =
     `<rect x="${cx}" y="76" width="${cw}" height="200" rx="26" fill="#ffffff" stroke="${LINE}" stroke-width="2"/>` +
     t(strong, "Product Manager", cx + 32, 136, 31, INK) +
-    `<rect x="${cx + 32}" y="160" width="${pw}" height="38" rx="19" fill="#fde8dc"/>` +
-    t(semi, pill, cx + 48, 186, 21, "#a8481f") +
-    t(strong, "Pour toi :", cx + 32, 246, 24, VIOLET) +
+    `<rect x="${cx + 32}" y="160" width="${pw}" height="38" rx="19" fill="#ffe3da"/>` +
+    t(semi, pill, cx + 48, 186, 21, "#a3371d") +
+    t(strong, "Pour toi :", cx + 32, 246, 24, GREEN) +
     t(semi, "ton expérience discovery", cx + 32 + width(strong, "Pour toi :", 24) + 9, 246, 24, INK);
   const skills: [string, number][] = [["IA", 59], ["API", 21], ["SaaS", 18]];
   const barX = cx + 110;
@@ -167,8 +142,8 @@ await png(squareIcon(512, { bg: null, ink: "#ffffff", dot: VIOLET_ON_DARK }), "p
       const y = 392 + k * 52;
       return (
         t(semi, name, cx + 32, y + 9, 25, INK) +
-        `<rect x="${barX}" y="${y - 8}" width="${barW}" height="16" rx="8" fill="#ece8f7"/>` +
-        `<rect x="${barX}" y="${y - 8}" width="${(barW * share) / 100}" height="16" rx="8" fill="${VIOLET}"/>` +
+        `<rect x="${barX}" y="${y - 8}" width="${barW}" height="16" rx="8" fill="#edf1eb"/>` +
+        `<rect x="${barX}" y="${y - 8}" width="${(barW * share) / 100}" height="16" rx="8" fill="${GREEN}"/>` +
         t(strong, `${share} %`, barX + barW + 20, y + 9, 25, INK)
       );
     })
@@ -179,7 +154,7 @@ await png(squareIcon(512, { bg: null, ink: "#ffffff", dot: VIOLET_ON_DARK }), "p
     rows;
   const inner =
     `<rect width="${W}" height="${H}" fill="${PAPER}"/>` +
-    `<rect x="${W - 300}" y="-160" width="460" height="460" rx="130" fill="${VIOLET}" opacity="0.08"/>` +
+    `<rect x="${W - 300}" y="-160" width="460" height="460" rx="130" fill="${GREEN}" opacity="0.08"/>` +
     left +
     offer +
     market;

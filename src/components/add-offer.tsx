@@ -7,7 +7,7 @@ import { CloseIcon } from "@/components/icons";
 
 type Result = { diagnostic: { kind: "new" | "known" | "excluded"; text: string }; title: string; company: string; level: Level | null; why: string | null };
 
-const STEPS = ["Scout lit l'offre…", "Il la compare à ce qu'il connaît déjà…", "Il la juge pour ta recherche…", "Il l'ajoute à ton suivi…"];
+const STEPS = ["Scout lit l'offre…", "Il la compare à ce qu'il connaît déjà…", "Il la juge pour ta recherche…", "Il l'ajoute à tes candidatures…"];
 
 // Offers found on WTTJ, LinkedIn or elsewhere join the tracking, with what Scout knew about them.
 export function AddOffer({ onClose, initialUrl = "" }: { onClose: () => void; initialUrl?: string }) {
@@ -52,7 +52,7 @@ export function AddOffer({ onClose, initialUrl = "" }: { onClose: () => void; in
   const canSubmit = needText ? text.trim().length > 80 : /^https?:\/\//i.test(url.trim());
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Ajouter une offre" onClick={onClose} className="fixed inset-0 z-50 grid place-items-center bg-[#17151f]/45 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" aria-label="Ajouter une offre" onClick={onClose} className="fixed inset-0 z-50 grid place-items-center bg-overlay p-4 backdrop-blur-sm">
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg animate-rise rounded-3xl border border-line bg-surface p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <h2 className="font-display text-2xl font-bold tracking-tight">Ajouter une offre trouvée ailleurs</h2>
@@ -72,10 +72,10 @@ export function AddOffer({ onClose, initialUrl = "" }: { onClose: () => void; in
                 {result.why}
               </p>
             )}
-            <p className="mt-3 text-sm text-muted">Elle est dans ton suivi, colonne « {applied ? "Postulé" : "À postuler"} ».</p>
+            <p className="mt-3 text-sm text-muted">Elle est dans tes candidatures, colonne « {applied ? "Postulé" : "À postuler"} ».</p>
             <div className="mt-5 flex gap-2">
               <button type="button" onClick={onClose} className="rounded-xl bg-button px-5 py-2.5 text-sm font-semibold text-button-ink">
-                Voir mon suivi
+                Voir mes candidatures
               </button>
               <button
                 type="button"
@@ -132,7 +132,7 @@ export function AddOffer({ onClose, initialUrl = "" }: { onClose: () => void; in
               </p>
             ) : (
               <button type="button" onClick={submit} disabled={!canSubmit} className="rounded-xl bg-button px-5 py-2.5 text-sm font-semibold text-button-ink disabled:opacity-40">
-                Ajouter à mon suivi
+                Ajouter à mes candidatures
               </button>
             )}
           </div>

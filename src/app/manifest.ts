@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     // then a redirect). Signed out, Offres sends to the home page itself.
     start_url: "/offres",
     display: "standalone",
-    background_color: "#fbfaf8",
-    theme_color: "#17151f",
+    background_color: "#f4f6f2",
+    theme_color: "#1e6b52",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },

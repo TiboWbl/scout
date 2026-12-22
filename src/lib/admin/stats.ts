@@ -24,7 +24,7 @@ const SOURCE_LABELS: Record<string, string> = {
   careerjet: "Careerjet",
 };
 const ORIGIN_LABELS: Record<string, string> = { seed: "Stock de départ", crawl: "Index public (Common Crawl)", name: "Nom vu dans une offre", user: "Ajoutée par un utilisateur" };
-const LEVEL_LABELS: Record<string, string> = { coeur: "Coups de cœur", solide: "Solides", tremplin: "Tremplins", ecartee: "Écartées" };
+const LEVEL_LABELS: Record<string, string> = { coeur: "Coups de cœur", solide: "Bonnes pistes", tremplin: "Tremplins", ecartee: "Écartées" };
 
 export type Bar = { label: string; value: number };
 

@@ -9,9 +9,9 @@ import { Feed } from "./feed";
 
 export const metadata = { title: "Offres" };
 
-// ?offre=<id> opens that offer directly (links from Aujourd'hui); ?q= starts with a search (Entreprises).
-export default async function OffresPage({ searchParams }: { searchParams: Promise<{ offre?: string; q?: string }> }) {
-  const { offre, q } = await searchParams;
+// ?offre=<id> opens that offer (read in the browser, see Feed); ?q= starts with a search (Entreprises).
+export default async function OffresPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q } = await searchParams;
   const { supabase, user } = await getUser();
   const [data, { data: profile }, { data: lastRun }] = await Promise.all([
     loadFeed(supabase, user!.id),
@@ -35,5 +35,5 @@ export default async function OffresPage({ searchParams }: { searchParams: Promi
       if (await requestCollection()) await createAdminClient().from("profiles").update({ collect_requested_at: new Date().toISOString() }).eq("id", userId);
     });
   }
-  return <Feed {...data} collecting={collecting} collectingSince={collecting ? (profile?.collect_requested_at ?? null) : null} initialOpenId={offre ?? null} initialQuery={q?.slice(0, 80) ?? ""} searchEditor={<SearchEditor />} isAdmin={isAdminEmail(user!.email)} />;
+  return <Feed {...data} collecting={collecting} collectingSince={collecting ? (profile?.collect_requested_at ?? null) : null} initialQuery={q?.slice(0, 80) ?? ""} searchEditor={<SearchEditor />} isAdmin={isAdminEmail(user!.email)} />;
 }

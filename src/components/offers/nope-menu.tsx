@@ -17,7 +17,7 @@ export function NopeMenu({ onPick, onCancel }: { onPick: (reason: string) => voi
         }}
         className="mb-3 w-full rounded-xl border border-line bg-pill-solid px-3 py-2 text-left text-[13px] font-medium hover:border-[var(--accent,var(--ink))]"
       >
-        {ALREADY_APPLIED} <span className="font-normal text-muted">: elle passe dans ton suivi</span>
+        {ALREADY_APPLIED} <span className="font-normal text-muted">: elle passe dans tes candidatures</span>
       </button>
       <p className="px-1 pb-2 text-[13px] font-medium text-muted">Pourquoi pas pour toi ?</p>
       <div className="flex flex-wrap gap-1.5">

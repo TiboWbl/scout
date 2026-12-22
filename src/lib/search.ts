@@ -32,3 +32,8 @@ export function matchesSearch(text: string, query: string): boolean {
   const terms = words(query).split(" ").filter(Boolean);
   return terms.every((t) => text.includes(` ${t}`));
 }
+
+// Where the offer is, for the "Lieu" field: its cities and regions, and the place as the posting writes it.
+export function placeText(o: Pick<Searchable, "places" | "location_raw">): string {
+  return ` ${words([...o.places.flatMap((p) => [p.city, p.region, p.country]), o.location_raw].filter(Boolean).join(" "))} `;
+}

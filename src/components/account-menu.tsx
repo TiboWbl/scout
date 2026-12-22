@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 type Props = { firstName: string | null; avatarUrl: string | null; isAdmin: boolean };
 
-// Bottom of the sidebar: the Google photo and first name; a click opens the account menu.
+// Right of the menu: the Google photo and first name; a click opens the account menu.
 export function AccountMenu({ firstName, avatarUrl, isAdmin }: Props) {
   const [open, setOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -26,7 +26,7 @@ export function AccountMenu({ firstName, avatarUrl, isAdmin }: Props) {
   return (
     <div ref={root} className="relative">
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-52 md:bottom-full md:top-auto md:mb-2 md:mt-0 overflow-hidden rounded-2xl border border-line bg-surface p-1.5 text-sm text-ink shadow-xl md:left-0 md:right-auto">
+        <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-52 overflow-hidden rounded-2xl border border-line bg-surface p-1.5 text-[15px] text-ink shadow-xl">
           {isAdmin && (
             <Link href="/admin" role="menuitem" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2.5 font-medium hover:bg-pill-solid">
               Admin
@@ -42,23 +42,22 @@ export function AccountMenu({ firstName, avatarUrl, isAdmin }: Props) {
           </form>
         </div>
       )}
-      {/* A phone shows the photo alone; the sidebar adds the first name, on a soft row. */}
+      {/* A phone shows the photo alone; a computer adds the first name. */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Mon compte"
-        // A soft tile at rest; on hover (or open) it takes the brand tint, like the active page above it.
-        className={`flex items-center gap-2.5 rounded-[14px] text-left text-rail-text transition-colors md:w-full md:px-2.5 md:py-2 ${open ? "md:bg-violet-soft md:text-violet-ink" : "md:bg-pill-solid md:hover:bg-violet-soft md:hover:text-violet-ink"}`}
+        className="flex min-h-11 items-center gap-2.5 rounded-xl text-left text-ink hover:text-brand"
       >
         {avatarUrl && !avatarFailed ? (
           // eslint-disable-next-line @next/next/no-img-element -- Google profile photo, external
-          <img src={avatarUrl} alt="" width={32} height={32} referrerPolicy="no-referrer" onError={() => setAvatarFailed(true)} className="h-8 w-8 shrink-0 rounded-full object-cover" />
+          <img src={avatarUrl} alt="" width={38} height={38} referrerPolicy="no-referrer" onError={() => setAvatarFailed(true)} className="h-[38px] w-[38px] shrink-0 rounded-full object-cover" />
         ) : (
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-violet-soft text-sm font-semibold text-violet-ink">{firstName?.[0]?.toUpperCase() ?? "?"}</span>
+          <span className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-warn-soft font-bold text-warn">{firstName?.[0]?.toUpperCase() ?? "?"}</span>
         )}
-        <span className="hidden min-w-0 flex-1 truncate text-sm font-semibold md:block">{firstName ?? "Mon compte"}</span>
+        <span className="hidden max-w-40 truncate text-base font-medium md:block">{firstName ?? "Mon compte"}</span>
       </button>
     </div>
   );

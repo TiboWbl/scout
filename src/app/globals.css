@@ -1,37 +1,35 @@
 @import "tailwindcss";
 
-/* Design tokens, direction C "Studio" (design/mockups/c-studio.html): warm cream, a light sidebar,
-   soft pastel tones for what matters today. Every ink/background pair passes WCAG AA. */
+/* Design tokens, "chaleureux et lisible" (maquette Scout 2027, 22 décembre 2026): white cards on a pale
+   green ground, one green for actions, the companies' colours for the rest. Every ink/background pair passes
+   WCAG AA, in both themes. */
 :root {
-  --page: #f6f1e8;
-  --surface: #fffdf9;
-  --rail: #fffdf9;
-  --rail-ink: #544f60;
-  --rail-text: #17151f;
-  --rail-active: #ece6ff;
-  --rail-active-ink: #4a3bc4;
-  --violet-soft: #ece6ff;
-  --violet-ink: #4a3bc4;
-  --mint-soft: #dcf3e8;
-  --mint-ink: #1f6b47;
-  --peach-soft: #ffe6d5;
-  --peach-ink: #a2471a;
-  --sky-soft: #dfeefb;
-  --sky-ink: #1d5f9e;
-  --ink: #17151f;
-  --muted: #544f60;
-  --line: rgba(23, 21, 31, 0.08);
-  --pill: rgba(255, 255, 255, 0.75);
-  --pill-solid: #f1ebe1;
-  --button: #17151f;
+  --page: #f4f6f2;
+  --surface: #ffffff;
+  --violet-soft: #ddf0e5;
+  --violet-ink: #134a38;
+  --mint-soft: #d8f0ef;
+  --mint-ink: #14595a;
+  --peach-soft: #ffe3da;
+  --peach-ink: #a3371d;
+  --sky-soft: #e0ecfa;
+  --sky-ink: #1d5790;
+  --ink: #1c2b26;
+  --muted: #4f5e58;
+  --line: #dde4dc;
+  --pill: #edf1eb;
+  --pill-solid: #edf1eb;
+  --button: #1e6b52;
   --button-ink: #ffffff;
-  --brand: #6d5bf0;
-  --brand-soft: #ece6ff;
-  --success: #1f6b47;
-  --success-soft: #ddf3e7;
-  --warn: #a2471a;
-  --warn-soft: #ffe5d6;
-  --overlay: rgba(23, 21, 31, 0.35);
+  --brand: #1e6b52;
+  --brand-soft: #ddf0e5;
+  --success: #1e6b52;
+  --success-soft: #ddf0e5;
+  --warn: #6b4700;
+  --warn-soft: #ffebc7;
+  --heart: #d9482f;
+  --overlay: rgba(28, 43, 38, 0.4);
+  --card-shadow: 0 1px 2px rgba(28, 43, 38, 0.06), 0 10px 24px -14px rgba(28, 43, 38, 0.22);
 }
 
 :root { color-scheme: light dark; }
@@ -42,77 +40,66 @@
    <html data-theme="light|dark"> then wins. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --page: #100f14;
-    --surface: #17161d;
-    --rail: #1b1922;
-    --rail-ink: #a9a4b6;
-    --rail-text: #f4f2f7;
-    --rail-active: #2a2545;
-    --rail-active-ink: #d4c9ff;
-    --violet-soft: #2a2545;
-    --violet-ink: #d4c9ff;
-    --mint-soft: #16301f;
-    --mint-ink: #8fdcb4;
-    --peach-soft: #3a2316;
-    --peach-ink: #f5b48c;
-    --sky-soft: #15283a;
-    --sky-ink: #9cc8f0;
-    --ink: #f4f2f7;
-    --muted: #b9b4c6;
-    --line: rgba(255, 255, 255, 0.08);
-    --pill: rgba(255, 255, 255, 0.07);
-    --pill-solid: #222029;
-    --button: #f4f2f7;
-    --button-ink: #17151f;
-    --brand: #b9a8ff;
-    --brand-soft: #2a2545;
-    --success: #7dd3a8;
-    --success-soft: #16301f;
-    --warn: #f0a37a;
-    --warn-soft: #3a2316;
-    --overlay: rgba(0, 0, 0, 0.55);
+    --page: #0f1512;
+    --surface: #18201c;
+    --violet-soft: #1c3a2f;
+    --violet-ink: #a9e2c8;
+    --mint-soft: #17383a;
+    --mint-ink: #9adcdc;
+    --peach-soft: #43241b;
+    --peach-ink: #ffb8a2;
+    --sky-soft: #1a2f45;
+    --sky-ink: #a8cdf3;
+    --ink: #eff4f0;
+    --muted: #b0bdb5;
+    --line: rgba(255, 255, 255, 0.11);
+    --pill: #242e29;
+    --pill-solid: #242e29;
+    --button: #8fd3b4;
+    --button-ink: #10241c;
+    --brand: #8fd3b4;
+    --brand-soft: #1c3a2f;
+    --success: #8fd3b4;
+    --success-soft: #1c3a2f;
+    --warn: #f3cd85;
+    --warn-soft: #3d2f12;
+    --heart: #ff8a73;
+    --overlay: rgba(0, 0, 0, 0.6);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   }
 }
 :root[data-theme="dark"] {
-  --page: #100f14;
-  --surface: #17161d;
-  --rail: #1b1922;
-  --rail-ink: #a9a4b6;
-  --rail-text: #f4f2f7;
-  --rail-active: #2a2545;
-  --rail-active-ink: #d4c9ff;
-  --violet-soft: #2a2545;
-  --violet-ink: #d4c9ff;
-  --mint-soft: #16301f;
-  --mint-ink: #8fdcb4;
-  --peach-soft: #3a2316;
-  --peach-ink: #f5b48c;
-  --sky-soft: #15283a;
-  --sky-ink: #9cc8f0;
-  --ink: #f4f2f7;
-  --muted: #b9b4c6;
-  --line: rgba(255, 255, 255, 0.08);
-  --pill: rgba(255, 255, 255, 0.07);
-  --pill-solid: #222029;
-  --button: #f4f2f7;
-  --button-ink: #17151f;
-  --brand: #b9a8ff;
-  --brand-soft: #2a2545;
-  --success: #7dd3a8;
-  --success-soft: #16301f;
-  --warn: #f0a37a;
-  --warn-soft: #3a2316;
-  --overlay: rgba(0, 0, 0, 0.55);
+  --page: #0f1512;
+  --surface: #18201c;
+  --violet-soft: #1c3a2f;
+  --violet-ink: #a9e2c8;
+  --mint-soft: #17383a;
+  --mint-ink: #9adcdc;
+  --peach-soft: #43241b;
+  --peach-ink: #ffb8a2;
+  --sky-soft: #1a2f45;
+  --sky-ink: #a8cdf3;
+  --ink: #eff4f0;
+  --muted: #b0bdb5;
+  --line: rgba(255, 255, 255, 0.11);
+  --pill: #242e29;
+  --pill-solid: #242e29;
+  --button: #8fd3b4;
+  --button-ink: #10241c;
+  --brand: #8fd3b4;
+  --brand-soft: #1c3a2f;
+  --success: #8fd3b4;
+  --success-soft: #1c3a2f;
+  --warn: #f3cd85;
+  --warn-soft: #3d2f12;
+  --heart: #ff8a73;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 @theme inline {
   --color-page: var(--page);
   --color-surface: var(--surface);
-  --color-rail: var(--rail);
-  --color-rail-ink: var(--rail-ink);
-  --color-rail-text: var(--rail-text);
-  --color-rail-active: var(--rail-active);
-  --color-rail-active-ink: var(--rail-active-ink);
   --color-violet-soft: var(--violet-soft);
   --color-violet-ink: var(--violet-ink);
   --color-mint-soft: var(--mint-soft);
@@ -134,8 +121,10 @@
   --color-success-soft: var(--success-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
-  --font-sans: var(--font-inter);
-  --font-display: var(--font-bricolage);
+  --color-heart: var(--heart);
+  --shadow-card: var(--card-shadow);
+  --font-sans: var(--font-figtree);
+  --font-display: var(--font-gabarito);
 }
 
 html,
@@ -145,7 +134,7 @@ body {
 }
 
 body {
-  font-family: var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-figtree), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -170,6 +159,11 @@ p {
   --halo: var(--halo-l);
   --band: var(--band-l);
   --tint: var(--bg-l);
+  --art-bg: var(--art-bg-l);
+  --art-a: var(--art-a-l);
+  --art-b: var(--art-b-l);
+  --art-l: var(--art-l-l);
+  --art-w: var(--art-w-l);
 }
 .tinted {
   background: var(--bg-l);
@@ -180,6 +174,11 @@ p {
     --halo: var(--halo-d);
     --band: var(--band-d);
     --tint: var(--bg-d);
+    --art-bg: var(--art-bg-d);
+    --art-a: var(--art-a-d);
+    --art-b: var(--art-b-d);
+    --art-l: var(--art-l-d);
+    --art-w: var(--art-w-d);
   }
   :root:not([data-theme="light"]) .tinted {
     background: var(--bg-d);
@@ -190,6 +189,11 @@ p {
   --halo: var(--halo-d);
   --band: var(--band-d);
   --tint: var(--bg-d);
+  --art-bg: var(--art-bg-d);
+  --art-a: var(--art-a-d);
+  --art-b: var(--art-b-d);
+  --art-l: var(--art-l-d);
+  --art-w: var(--art-w-d);
 }
 :root[data-theme="dark"] .tinted {
   background: var(--bg-d);
@@ -224,5 +228,15 @@ p {
 
 /* Secondary action: a real button, never underlined text. */
 @utility btn-soft {
-  @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink;
+  @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] border border-line bg-surface px-4 py-2 text-[15px] font-semibold text-ink transition-colors hover:border-ink;
+}
+
+/* A filter: the browser's own list, dressed like the other controls. */
+@utility select-soft {
+  @apply min-h-11 max-w-full appearance-none rounded-xl border border-line bg-surface bg-no-repeat py-2 pl-4 pr-9 text-[15px] font-medium text-ink transition-colors hover:border-ink;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23748079' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right 0.65rem center;
+  background-size: 1.15rem;
+  /* As wide as its label, not as its longest choice (older browsers keep the wide one). */
+  field-sizing: content;
 }

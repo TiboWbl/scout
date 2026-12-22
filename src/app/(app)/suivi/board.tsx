@@ -160,10 +160,10 @@ export function Board({ items: initial, goal: initialGoal = null, demo = false, 
   );
 
   return (
-    <div className="px-1 pb-16 pt-3 md:px-2">
+    <div className="pb-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">Suivi</h1>
+          <h1 className="font-display text-[32px] font-bold leading-[1.12] md:text-[42px]">Candidatures</h1>
           <p className="mt-2 text-[15px] text-muted">
             {items.length === 0
               ? "Tes candidatures vivent ici, celles de Scout comme celles trouvées ailleurs."
@@ -295,7 +295,7 @@ export function Board({ items: initial, goal: initialGoal = null, demo = false, 
         />
       )}
       {toast && (
-        <div className="fixed bottom-6 left-1/2 z-50 w-[min(92vw,520px)] -translate-x-1/2 animate-rise rounded-2xl bg-button px-5 py-3 text-center text-sm font-medium text-button-ink shadow-xl" role="status">
+        <div className="fixed bottom-24 left-1/2 md:bottom-6 z-50 w-[min(92vw,520px)] -translate-x-1/2 animate-rise rounded-2xl bg-button px-5 py-3 text-center text-sm font-medium text-button-ink shadow-xl" role="status">
           {toast}
         </div>
       )}
@@ -400,7 +400,7 @@ function WeekPanel({ items, goal, onGoal, base }: { items: BoardItem[]; goal: nu
       <div className="mt-3 grid grid-cols-3 gap-2">
         {tiles.map(([n, label, sub]) => (
           <div key={label} className="rounded-2xl bg-pill-solid px-3 py-3">
-            <p className="font-display text-3xl font-extrabold tabular-nums">{n}</p>
+            <p className="font-display text-3xl font-bold tabular-nums">{n}</p>
             <p className="text-[13px] leading-tight">{label}</p>
             {sub && <p className="mt-0.5 text-[12px] text-muted">{sub}</p>}
           </div>
