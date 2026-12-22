@@ -11,6 +11,8 @@ export type FeedOffer = {
   experience_min_years: number | null;
   experience_max_years: number | null;
   experience_level: "junior" | "experienced" | null;
+  // The posting's own sentence on experience, word for word.
+  experience_quote?: string | null;
   salary_text: string | null;
   seniority_estimate: "junior" | "confirme" | "senior" | null;
   image_url: string | null;
@@ -21,6 +23,8 @@ export type FeedOffer = {
   skills?: { name: string; kind: string }[] | null;
   repost_count?: number;
   reposted_at?: string | null;
+  last_seen_at?: string;
+  open_checked_at?: string | null;
   company: { id: string; name: string; domain: string | null; brand: string | null; accent_color: string | null; cover_url: string | null; product: string | null };
 };
 
@@ -48,7 +52,7 @@ export type FeedItem = {
 };
 
 const OFFER_FIELDS =
-  "id, title, location_raw, places, remote, contract, experience_min_years, experience_max_years, experience_level, salary_text, seniority_estimate, image_url, apply_url, published_at, first_seen_at, sources, skills, repost_count, reposted_at, archived_at, company:companies(id, name, domain, brand, accent_color, cover_url, product)";
+  "id, title, location_raw, places, remote, contract, experience_min_years, experience_max_years, experience_level, experience_quote, salary_text, seniority_estimate, image_url, apply_url, published_at, first_seen_at, sources, skills, repost_count, reposted_at, last_seen_at, open_checked_at, archived_at, company:companies(id, name, domain, brand, accent_color, cover_url, product)";
 
 // One shape for every feed query, server-side for the selection and client-side for "Écartées".
 export const SCORE_SELECT = `level, out_of_zone, excluded_reason, missions, salary, experience_asked, score_interet, score_chances, score_tremplin, why, watch, scored_by, offer:offers(${OFFER_FIELDS})`;
@@ -58,6 +62,12 @@ const ENGINES = new Set(["adzuna", "jooble", "careerjet", "france-travail"]);
 // pages ("site:") are left out: some of them are job sites or newspapers.
 const CAREER_PAGE = /^(greenhouse|lever|ashby|smartrecruiters|workable|recruitee|teamtailor|personio|digitalrecruiters|welcomekit|workday|polymer):/;
 export const fromCareerPage = (offer: Pick<FeedOffer, "sources">) => (offer.sources ?? []).some((s) => CAREER_PAGE.test(s));
+// When Scout last saw the offer open: its employer's list for a career page, its own page for one relayed
+// by a search engine (an engine's list keeps closed postings, so it proves nothing). Null when unknown.
+export function seenOpenAt(offer: Pick<FeedOffer, "sources" | "last_seen_at" | "open_checked_at">): string | null {
+  if (fromCareerPage(offer) || (offer.sources ?? []).some((s) => s.startsWith("site:"))) return offer.last_seen_at ?? null;
+  return offer.open_checked_at ?? null;
+}
 // Beyond 60 days an offer is hidden by default, wherever it was read: a career page also keeps permanent
 // postings (9 to 35 months old) with no position behind them. One click shows them. An offer the employer
 // put online again counts from that day.
@@ -157,6 +167,7 @@ export function isJuniorOffer(i: Pick<FeedItem, "offer" | "experience_asked">) {
 const HINTS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Niveau confirmé estimé/, () => "missions de niveau confirmé"],
   [/^Prérequis que ton profil ne montre pas/, () => "un prérequis que ton profil ne montre pas"],
+  [/^(\d+) ans d'expérience souhaités/, (m) => `${m[1]} ans souhaités, pas exigés`],
   [/^Demande (\d+) ans, toi (\d+)/, (m) => `${m[1]} ans d'expérience demandés`],
   [/^Annonce en anglais/, () => "une partie du travail en anglais"],
   [/annonce permanente/, () => "sans doute une annonce permanente"],

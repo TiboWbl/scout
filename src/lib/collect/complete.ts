@@ -1,7 +1,7 @@
 import { overseasPlaces } from "@/lib/domain/geo";
 import type { Place } from "@/lib/domain/offer";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { detectContract, detectExperience, detectExperienceLevel, detectRemote, detectSalary } from "@/lib/domain/signals";
+import { detectContract, detectExperience, detectExperienceLevel, detectRemote, detectSalary, experienceQuote } from "@/lib/domain/signals";
 import { fromUrl } from "./manual";
 import { slug } from "./normalize";
 
@@ -51,6 +51,8 @@ async function completeOne(db: SupabaseClient, o: Row): Promise<"full" | "gone" 
   }
   const full = head?.ok ? await fromUrl(head.url).catch(() => null) : null;
   const text = full?.description ?? "";
+  // Seen open today: only a page read in full says so, never a refusal to answer.
+  const seen = state === "alive" ? { completed_at: now, open_checked_at: now } : { completed_at: now };
   if (text.length > (o.description ?? "").length + 200) {
     await db
       .from("offers")
@@ -59,6 +61,7 @@ async function completeOne(db: SupabaseClient, o: Row): Promise<"full" | "gone" 
         experience_min_years: detectExperience(text).min,
         experience_max_years: detectExperience(text).max,
         experience_level: detectExperienceLevel(text),
+        experience_quote: experienceQuote(text),
         salary_text: detectSalary(text),
         ...(o.remote === "unknown" && detectRemote(text) ? { remote: detectRemote(text) } : {}),
         // The full text may write an overseas postcode the engine's location field missed.
@@ -66,20 +69,20 @@ async function completeOne(db: SupabaseClient, o: Row): Promise<"full" | "gone" 
         contract: o.contract === "unknown" ? detectContract(o.title, null, text) : o.contract,
         // The employer's own page beats a search-engine redirect for applying.
         ...(full && /greenhouse|lever|ashby|smartrecruiters|workable|recruitee|teamtailor|personio/.test(head!.url) ? { apply_url: head!.url } : {}),
-        completed_at: now,
+        ...seen,
       })
       .eq("id", o.id);
     return "full";
   }
-  await db.from("offers").update({ completed_at: now }).eq("id", o.id);
+  await db.from("offers").update(seen).eq("id", o.id);
   return "excerpt";
 }
 
 // Engines keep listing postings long after they close: every offer known from engines alone is
-// checked again every few days, and archived as soon as its page says it is gone. Excerpts are
-// completed on the way. Needs the service role.
-export async function verifyEngineOffers(db: SupabaseClient, { limit = 1000, everyDays = 3 } = {}) {
-  const cutoff = new Date(Date.now() - everyDays * 86_400_000).toISOString();
+// checked again every day, and archived as soon as its page says it is gone. Excerpts are completed on
+// the way. Needs the service role.
+export async function verifyEngineOffers(db: SupabaseClient, { limit = 1000, everyHours = 20 } = {}) {
+  const cutoff = new Date(Date.now() - everyHours * 3_600_000).toISOString();
   const { data } = await db
     .from("offers")
     .select("id, title, description, apply_url, contract, remote, sources, places, completed_at")
@@ -89,7 +92,7 @@ export async function verifyEngineOffers(db: SupabaseClient, { limit = 1000, eve
     .order("completed_at", { ascending: true, nullsFirst: true })
     .limit(limit);
   const todo = (data ?? []) as Row[];
-  const tally = { full: 0, gone: 0, excerpt: 0, alive: 0 };
+  const tally = { full: 0, gone: 0, excerpt: 0, alive: 0, unknown: 0 };
   let next = 0;
   await Promise.all(
     Array.from({ length: 8 }, async () => {
@@ -99,8 +102,8 @@ export async function verifyEngineOffers(db: SupabaseClient, { limit = 1000, eve
         else {
           const { state } = await liveness(o.apply_url);
           const now = new Date().toISOString();
-          await db.from("offers").update(state === "gone" ? { archived_at: now, completed_at: now } : { completed_at: now }).eq("id", o.id);
-          tally[state === "gone" ? "gone" : "alive"]++;
+          await db.from("offers").update(state === "gone" ? { archived_at: now, completed_at: now } : state === "alive" ? { completed_at: now, open_checked_at: now } : { completed_at: now }).eq("id", o.id);
+          tally[state]++;
         }
       }
     }),

@@ -5,7 +5,7 @@ import { fetchBoard, SEED_BOARDS, type Ats, type Board } from "./connectors/ats"
 import type { Keep, Wanted } from "./connectors/ats-more";
 import { core, titleRelevance } from "@/lib/scoring/relevance";
 import { overseasPlaces } from "@/lib/domain/geo";
-import { detectExperience, detectExperienceLevel, detectRemote, detectSalary } from "@/lib/domain/signals";
+import { detectExperience, detectExperienceLevel, detectRemote, detectSalary, experienceQuote } from "@/lib/domain/signals";
 import { fetchAdzuna, isAdzunaConfigured, type SearchQuery } from "./connectors/adzuna";
 import { fetchJooble, isJoobleConfigured } from "./connectors/jooble";
 import { extractAccent } from "./colors";
@@ -15,7 +15,7 @@ import { fillCovers, fillOfferImages } from "./cover";
 import { enrichCompanies, guessDomains } from "./enrich";
 import { companyKey, offerKey } from "./normalize";
 
-export type SourceReport = { source: string; seen: number; created: number; archived: number; error?: string };
+export type SourceReport = { source: string; seen: number; created: number; archived: number; held?: number; error?: string };
 
 // Adzuna's free plan allows about 250 calls a day over five collections: 10 searches of 3 pages and
 // 15 favourite companies (one page each) per collection.
@@ -23,8 +23,14 @@ const MAX_GENERATED_QUERIES = 10;
 const MAX_FAVORITE_QUERIES = 15;
 const COLOR_BATCH = 150;
 const RETENTION_DAYS = 60;
-// Search engines never say when an offer is withdrawn: unseen for this long, it is archived.
+// Search engines never say when an offer is withdrawn: unseen for this long, it is archived, unless its own
+// page was seen open in the last days (an offer still online used to disappear this way).
 const ENGINE_STALE_DAYS = 21;
+const OPEN_PROOF_DAYS = 3;
+// A career page that suddenly lists far fewer offers was more likely read in part than emptied: nothing is
+// archived on that reading. Really closed, they go with the week's rule (archiveUnseenBoardOffers).
+const DROP_MIN = 20;
+export const suspiciousDrop = (active: number, missing: number) => active >= DROP_MIN && missing > active / 2;
 const ENGINE_SOURCES = ["adzuna", "jooble", "careerjet", "france-travail"];
 const BOARD_CONCURRENCY = 6;
 
@@ -62,6 +68,7 @@ export async function runCollection(db: SupabaseClient, { log = () => {}, budget
       agg.seen += r.seen;
       agg.created += r.created;
       agg.archived += r.archived;
+      if (r.held) agg.held = (agg.held ?? 0) + r.held;
       if (r.error && !agg.error) agg.error = `${board.token}: ${r.error}`;
       byAts.set(board.ats, agg);
     }
@@ -72,7 +79,7 @@ export async function runCollection(db: SupabaseClient, { log = () => {}, budget
     await recordRun(db, agg, new Date(startedAt).toISOString());
   }
   log(`pages carrière lues : ${next} sur ${boards.length}`);
-  for (const r of reports) log(`${r.source}: ${r.seen} vues, ${r.created} nouvelles, ${r.archived} archivées${r.error ? " (erreur)" : ""}`);
+  for (const r of reports) log(`${r.source}: ${r.seen} vues, ${r.created} nouvelles, ${r.archived} archivées${r.held ? `, ${r.held} gardées (liste sans doute lue en partie)` : ""}${r.error ? " (erreur)" : ""}`);
 
   if (Date.now() - startedAt < budgetMs) {
     // Who really recruits (group, institution) and a verified domain, before logos are coloured.
@@ -84,7 +91,7 @@ export async function runCollection(db: SupabaseClient, { log = () => {}, budget
     await fillOfferImages(db).catch(() => null);
     // Search engines keep closed postings: their offers are checked again, closed ones archived.
     const checked = await verifyEngineOffers(db).catch(() => null);
-    if (checked) log(`moteurs revérifiés : ${checked.gone} fermées, ${checked.full} complétées, ${checked.excerpt} extraits illisibles, ${checked.alive} toujours en ligne`);
+    if (checked) log(`moteurs revérifiés : ${checked.gone} fermées, ${checked.full} complétées, ${checked.excerpt} extraits illisibles, ${checked.alive} toujours en ligne, ${checked.unknown} sans réponse`);
     const merged = await mergeEngineCopies(db).catch(() => null);
     if (merged) log(`copies de moteurs fusionnées : ${merged}`);
     await archiveStaleEngineOffers(db);
@@ -182,14 +189,18 @@ export async function collectBoard(db: SupabaseClient, board: Board & { id: stri
     report.seen = offers.length;
     report.created = await upsertOffers(db, offers);
     // The board lists every open position: what is no longer there has been filled or withdrawn.
-    const { data } = await db
-      .from("offers")
-      .update({ archived_at: new Date().toISOString() })
-      .contains("sources", [source])
-      .lt("last_seen_at", startedAt)
-      .is("archived_at", null)
-      .select("id");
-    report.archived = data?.length ?? 0;
+    const active = () => db.from("offers").select("id", { count: "exact", head: true }).contains("sources", [source]).is("archived_at", null);
+    const [{ count: listed }, { count: missing }] = await Promise.all([active(), active().lt("last_seen_at", startedAt)]);
+    if (missing && !suspiciousDrop(listed ?? 0, missing)) {
+      const { data } = await db
+        .from("offers")
+        .update({ archived_at: new Date().toISOString() })
+        .contains("sources", [source])
+        .lt("last_seen_at", startedAt)
+        .is("archived_at", null)
+        .select("id");
+      report.archived = data?.length ?? 0;
+    } else if (missing) report.held = missing;
     await db.from("companies").update({ last_collected_at: new Date().toISOString(), board_missing_since: null }).eq("id", board.id);
   } catch (error) {
     report.error = (error as Error).message.slice(0, 120);
@@ -310,6 +321,7 @@ export async function upsertOffers(db: SupabaseClient, offers: NormalizedOffer[]
         experience_min_years: o.experienceMinYears ?? range.min,
         experience_max_years: range.max,
         experience_level: detectExperienceLevel(o.description),
+        experience_quote: experienceQuote(o.description),
         salary_text: detectSalary(o.description),
         // A shorter text (an engine's excerpt) never replaces a longer one: the column is left out.
         ...(o.description.length >= prevLength ? { description: o.description } : {}),
@@ -360,8 +372,9 @@ async function shownCompanyIds(db: SupabaseClient): Promise<string[]> {
 
 async function archiveStaleEngineOffers(db: SupabaseClient) {
   const cutoff = new Date(Date.now() - ENGINE_STALE_DAYS * 86_400_000).toISOString();
+  const proof = new Date(Date.now() - OPEN_PROOF_DAYS * 86_400_000).toISOString();
   // Only offers known from engines alone: a career page lists its offers, so its own archiving is exact.
-  await db.from("offers").update({ archived_at: new Date().toISOString() }).is("archived_at", null).lt("last_seen_at", cutoff).containedBy("sources", ENGINE_SOURCES);
+  await db.from("offers").update({ archived_at: new Date().toISOString() }).is("archived_at", null).lt("last_seen_at", cutoff).containedBy("sources", ENGINE_SOURCES).or(`open_checked_at.is.null,open_checked_at.lt.${proof}`);
 }
 
 // A career page lists every open position, so its offers are archived when it stops listing them.

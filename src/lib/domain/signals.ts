@@ -93,18 +93,40 @@ const DURATION = new RegExp(
 );
 const EXPERIENCE_WORDS = /experien|\bexp\b|years of|years in|years as|background|track record|seniorit|poste similaire|similar role|role similaire|in product|en product|en gestion|in management|au sein d|minimum|au moins|at least|profil/;
 // Right before the duration: the company's history, a contract, an age, a past period.
-const NOT_A_REQUIREMENT = /\b(depuis|since|founded|fondee?s?|creee?s?|il y a|ago|over the (past|last)|for the (past|last)|pendant|during|age|old|aged|garantie|guarantee|anniversaire|nos|our|fort de|forte de|pres de|nearly|almost|contrat|cdd|duree|duration|programme|program|mission|alternance|apprentissage|engagement|tous les|every|prime|anciennete|a partir de|bac|degree|diplome|etudes|cursus|formation)\b[ ,'+-]*(\w+[ ,'+-]+){0,2}$/;
+const NOT_A_REQUIREMENT = /\b(depuis|since|founded|fondee?s?|creee?s?|il y a|ago|over the (past|last)|for the (past|last)|pendant|during|age|old|aged|garantie|guarantee|anniversaire|nos|our|fort de|forte de|pres de|nearly|almost|contrat|cdd|duree|duration|programme|program|mission|alternance|apprentissage|engagement|tous les|every|prime|talent pool|anciennete|a partir de|bac|degree|diplome|etudes|cursus|formation)\b[ ,:'+-]*(\w+[ ,'+-]+){0,2}$/;
 const CEILING = /^(jusqu'? ?a|up to|moins de|less than|max(?:imum)?\.?)$/;
 
 export type ExperienceRange = { min: number | null; max: number | null };
 
-export function detectExperience(description: string): ExperienceRange {
-  const n = norm(description)
-    .replace(/&#?[a-z0-9]+;/g, " ")
-    .replace(/[\u00a0\u202f]/g, " ")
-    .replace(/[–—‑−]/g, "-")
-    .replace(/[’`]/g, "'");
-  let best: ExperienceRange = { min: null, max: null };
+// The posting as it reads, entities and special spaces made plain; and the same text folded (no accents, no
+// capitals), character for character, so what is found in one can be quoted from the other.
+const plain = (description: string) => description.normalize("NFC").replace(/&#?[a-z0-9]+;/gi, " ").replace(/[\u00a0\u202f]/g, " ");
+const folded = (text: string) =>
+  text.replace(/[A-Z]|[^\x00-\x7f]/gu, (ch) => {
+    const n = /[–—‑−]/.test(ch) ? "-" : /[’`]/.test(ch) ? "'" : norm(ch);
+    return n.length === ch.length ? n : ch;
+  });
+
+// What the employer would like, not what it asks: under a "Preferred experience" or "Nice to have"
+// heading, or said so in the sentence itself. "Au moins", "minimum" or "required" make it firm wherever it
+// stands ("Les plus" often heads the perks: not a sign). A wish never sets an offer aside.
+const WISH_HEADING = /(?:^|\n|•)[^a-z0-9\n]{0,6}(?:preferred (?:experience|qualifications?|skills)|nice[- ]to[- ]haves?|bonus points|would be a plus|ce serait un plus)\b(?=[^a-z0-9]|$)/g;
+const FIRM_HEADING = /\b(requirements?|required|requis(?:es)?|must[- ]haves?|minimum qualifications|basic qualifications|prerequis|profil recherche|votre profil|ton profil)\b/;
+const FIRM_WORDS = /\b(require[ds]?|requis(?:es?)?|minimum|minimun|minium|min|at least|au moins|exigee?s?|imperati\w+|obligatoire)\b/;
+const WISH_AFTER = /^[^,;.(\n]{0,80}\b(?:serai(?:t|ent)|est|is|would be)\s+(?:un |a )?(?:vrai |gros |reel |big )?(?:plus|atout|preferred)\b|^[^,;.(\n]{0,60}\bexperience,? \(?(?:is )?(?:preferred|nice to have)\b|^[^a-z0-9\n]{0,3}(?:preferred|nice to have)\b/;
+function isWish(n: string, at: number, end: number): boolean {
+  if (FIRM_WORDS.test(n.slice(Math.max(0, at - 60), end + 60))) return false;
+  const before = n.slice(Math.max(0, at - 500), at);
+  const heading = [...before.matchAll(WISH_HEADING)].at(-1);
+  if (heading && !FIRM_HEADING.test(before.slice(heading.index + heading[0].length))) return true;
+  return /\bideal(?:ement|ly),?(?:\s+[a-z']+){0,2}\s*$/.test(before) || WISH_AFTER.test(n.slice(end, end + 100));
+}
+
+type Found = ExperienceRange & { at: number; end: number };
+
+// The first requirement stated, and the first duration only wished for.
+function durations(n: string): { firm: Found | null; wish: Found | null } {
+  let wish: Found | null = null;
   for (const m of n.matchAll(DURATION)) {
     const at = m.index ?? 0;
     const end = at + m[0].length;
@@ -120,11 +142,25 @@ export function detectExperience(description: string): ExperienceRange {
     if (CEILING.test(prefix)) [min, max] = [0, a];
     else [min, max] = [a, b !== null && b >= a && b <= 20 ? b : null];
     if (!Number.isFinite(min) || min > 15) continue;
+    if (isWish(n, at, end)) {
+      wish ??= { min, max, at, end };
+      continue;
+    }
     // The first requirement stated is the main one ("8–12 years, including 3–5 managing teams").
-    best = { min, max };
-    break;
+    return { firm: { min, max, at, end }, wish };
   }
-  return best;
+  return { firm: null, wish };
+}
+
+export function detectExperience(description: string): ExperienceRange {
+  const { firm } = durations(folded(plain(description)));
+  return { min: firm?.min ?? null, max: firm?.max ?? null };
+}
+
+// Years the posting wishes for without asking them, when it asks no others.
+export function detectWishedYears(description: string): number | null {
+  const { firm, wish } = durations(folded(plain(description)));
+  return firm ? null : (wish?.min ?? null);
 }
 
 // Without a number, the words still say a lot: "profil junior" or "première expérience" is within a
@@ -139,14 +175,64 @@ const EXPERIENCED_TEXT =
 // a junior only when no experienced profile is asked beside it.
 const FIELD_FIRST = /\b(premiere|1ere) experience (en|dans|chez|sur|d['’ ]une?|au sein)\b/;
 
-export function detectExperienceLevel(description: string): ExperienceLevel | null {
-  const n = norm(description);
-  const experienced = EXPERIENCED_TEXT.test(n);
+// "Work with experienced PMs" describes the team, not the person sought.
+const COLLEAGUES = /\b(with|alongside|from|by|of|other|our|avec|and)\s+(a |an |some |very |highly )?$/;
+
+function levelFound(n: string): { level: ExperienceLevel; at: number; end: number } | null {
+  let experienced: { at: number; end: number } | null = null;
+  for (const m of n.matchAll(new RegExp(EXPERIENCED_TEXT, "g"))) {
+    const at = m.index ?? 0;
+    const end = at + m[0].length;
+    if (/^experienced /.test(m[0]) && COLLEAGUES.test(n.slice(Math.max(0, at - 30), at))) continue;
+    if (isWish(n, at, end)) continue;
+    experienced = { at, end };
+    break;
+  }
   // Junior wins when both appear ("junior ou confirmé"), unless its only sign is a field's first experience.
-  const junior = JUNIOR_TEXT.test(n.replace(FIELD_FIRST, " ")) || (FIELD_FIRST.test(n) && !experienced);
-  if (junior) return "junior";
-  if (experienced) return "experienced";
-  return null;
+  const junior = JUNIOR_TEXT.exec(n.replace(FIELD_FIRST, (m) => " ".repeat(m.length))) ?? (experienced ? null : FIELD_FIRST.exec(n));
+  if (junior) return { level: "junior", at: junior.index, end: junior.index + junior[0].length };
+  return experienced ? { level: "experienced", ...experienced } : null;
+}
+
+export function detectExperienceLevel(description: string): ExperienceLevel | null {
+  return levelFound(folded(plain(description)))?.level ?? null;
+}
+
+// The sentence that says the experience asked, word for word: the proof shown beside the verdict. Years
+// first, then the words, then a wish; null when the posting says nothing.
+const QUOTE_MAX = 170;
+export function experienceQuote(description: string): string | null {
+  const text = plain(description);
+  const n = folded(text);
+  const { firm, wish } = durations(n);
+  const found = firm ?? levelFound(n) ?? wish;
+  if (!found) return null;
+  const BREAK = /[\n•●▪◦■;]|[.!?…]\s+(?=[A-ZÀ-Ý])/g;
+  let start = 0;
+  let stop = text.length;
+  for (const m of text.matchAll(BREAK)) {
+    const at = m.index ?? 0;
+    if (at + m[0].length <= found.at) start = at + m[0].length;
+    else if (at >= found.end - 1) {
+      stop = at;
+      break;
+    }
+  }
+  // Too long to read at a glance: the part around what was found, cut between words and shown as cut.
+  let cutStart = false;
+  let cutEnd = false;
+  if (stop - start > QUOTE_MAX) {
+    if (found.at - start > 60) {
+      const from = text.indexOf(" ", found.at - 60) + 1;
+      if (from > start && from <= found.at) [start, cutStart] = [from, true];
+    }
+    if (stop - start > QUOTE_MAX) {
+      const to = text.lastIndexOf(" ", start + QUOTE_MAX);
+      if (to >= found.end) [stop, cutEnd] = [to, true];
+    }
+  }
+  const quote = text.slice(start, stop).replace(/\s+/g, " ").replace(/^[^\p{L}\p{N}(>≥+]+/u, "").replace(/[\s,:;.\-–]+$/, "");
+  return quote.length < 6 ? null : `${cutStart ? "… " : ""}${quote}${cutEnd ? " …" : ""}`;
 }
 
 // Years an "experienced" profile implies, used only for the gap (never shown as a number).
@@ -163,6 +249,14 @@ export function experienceLabel(min: number | null, max: number | null): string 
   if (max !== null && max > min) return `${min} à ${max} ans`;
   if (min === 0) return "Débutant accepté";
   return `${min} an${min > 1 ? "s" : ""} et plus`;
+}
+
+// Years an offer only wishes for, read back from its own sentence: nothing asked, yet a number quoted.
+type Asked = { experience_min_years: number | null; experience_max_years?: number | null; experience_level?: string | null; experience_quote?: string | null };
+export function wishedYears(o: Asked): number | null {
+  if (o.experience_min_years !== null || o.experience_level || !o.experience_quote) return null;
+  const { firm, wish } = durations(folded(o.experience_quote));
+  return (firm ?? wish)?.min ?? null;
 }
 
 // The card's reading: the years when the posting gives them, otherwise its own words.
@@ -243,4 +337,11 @@ export function detectSalary(description: string): string | null {
     return `${value}${gross} ${monthly ? "par mois" : "par an"}`;
   }
   return null;
+}
+
+// What an offer asks, in a few words, wishes included ("3 ans souhaités, pas exigés").
+export function askedText(o: Asked & { title: string; experience_max_years: number | null; experience_level: ExperienceLevel | null; seniority_estimate?: string | null }): string | null {
+  const wished = wishedYears(o);
+  if (wished) return `${wished} an${wished > 1 ? "s" : ""} souhaité${wished > 1 ? "s" : ""}, pas exigé${wished > 1 ? "s" : ""}`;
+  return experienceText(o.experience_min_years, o.experience_max_years, o.experience_level, backedEstimate(o.title, o.seniority_estimate));
 }

@@ -6,11 +6,11 @@ import { OfferDecoder } from "./offer-decoder";
 import { ApplicationKit } from "./application-kit";
 import { ReportError } from "./report-error";
 import { CONTRACT_LABELS } from "@/lib/domain/criteria";
-import { fromCareerPage, kindOf, type FeedItem } from "@/lib/domain/feed";
+import { fromCareerPage, seenOpenAt, kindOf, type FeedItem } from "@/lib/domain/feed";
 import { REMOTE_LABELS } from "@/lib/domain/offer";
 import { tintStyle } from "@/lib/design/color";
 import { freshness, placeLabel } from "@/lib/format";
-import { backedEstimate, experienceText } from "@/lib/domain/signals";
+import { askedText } from "@/lib/domain/signals";
 import { companyIntro, structureDescription } from "@/lib/format-description";
 import { createClient } from "@/lib/supabase/browser";
 import { CompanyLogo } from "@/components/company-logo";
@@ -104,11 +104,12 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
   const seenAt = offer.published_at ?? offer.first_seen_at;
   // Read on the employer's own page: applying there goes straight to its recruiters.
   const direct = fromCareerPage(offer);
+  const openAt = seenOpenAt(offer);
   const facts = [
     ["Lieu", placeLabel(offer.places, offer.location_raw)],
     ["Télétravail", REMOTE_LABELS[offer.remote]],
     ["Contrat", offer.contract === "unknown" ? "Non précisé" : (CONTRACT_LABELS[offer.contract as keyof typeof CONTRACT_LABELS] ?? "Non précisé")],
-    ["Expérience demandée", experienceText(offer.experience_min_years, offer.experience_max_years, offer.experience_level, backedEstimate(offer.title, offer.seniority_estimate)) ?? item.experience_asked ?? "Non précisée"],
+    ["Expérience demandée", askedText(offer) ?? item.experience_asked ?? "Non précisée"],
     ["Salaire", offer.salary_text ?? item.salary ?? "Non indiqué"],
     ["Publiée", freshness(seenAt).replace(/^./, (c) => c.toUpperCase())],
   ];
@@ -145,6 +146,7 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
           {offer.company.name}
           {offer.company.brand && ` · ${offer.company.brand}`}
           {direct && " · lue sur sa page carrière"}
+          {openAt && ` · en ligne, vérifiée ${freshness(openAt)}`}
         </p>
 
         <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -155,6 +157,12 @@ export function OfferPanel({ item, onClose, onSave, onNope, onApply, loadDescrip
             </div>
           ))}
         </dl>
+
+        {offer.experience_quote && (
+          <p className="mt-4 text-[14.5px] leading-relaxed">
+            <span className="font-semibold">Ce que l&apos;annonce dit de l&apos;expérience : </span>« {offer.experience_quote} »
+          </p>
+        )}
 
         {about && (
           <section className="mt-5">

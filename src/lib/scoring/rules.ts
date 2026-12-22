@@ -1,6 +1,6 @@
 import type { Criteria, CvSummary } from "@/lib/domain/criteria";
 import type { Family, Sector } from "./facts";
-import { backedEstimate } from "@/lib/domain/signals";
+import { backedEstimate, wishedYears } from "@/lib/domain/signals";
 import { deriveLevel, type Judgement } from "./judge";
 import { core, namesRole } from "./relevance";
 
@@ -103,7 +103,7 @@ export function ruleContext(criteria: Criteria, cv: CvSummary | null, experience
 
 // `description`: the posting's text, which may say the rest of a title named in part ("Monteur & créateur
 // de contenus" in a posting about video editing).
-export function ruleJudgement(offer: { title: string; experience_min_years: number | null; experience_level: string | null; description?: string | null; product?: string | null }, f: StoredFacts, favorite: boolean, ctx: RuleContext): Judgement {
+export function ruleJudgement(offer: { title: string; experience_min_years: number | null; experience_level: string | null; experience_quote?: string | null; description?: string | null; product?: string | null }, f: StoredFacts, favorite: boolean, ctx: RuleContext): Judgement {
   const { criteria, experienceYears: years } = ctx;
   const bridges = { ...criteria, targetRoles: criteria.bridgeRoles, titleVariants: [] };
   const job = f.job ?? "";
@@ -136,8 +136,10 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
   // enough ("Médecin du travail" read as "produit"). The title or the real job must name the role or a bridge.
 
   // Chances: the years asked (written, or the missions' level as an estimate) against the person's.
-  const asked = offer.experience_min_years ?? f.years;
-  const estimated = asked ?? (f.level === "senior" ? 5 : f.level === "confirme" ? 3 : null);
+  // Years the posting only wishes for never set it aside: the offer stays, worth a try.
+  const wished = wishedYears(offer);
+  const asked = offer.experience_min_years ?? (wished !== null ? null : f.years);
+  const estimated = asked ?? wished ?? (f.level === "senior" ? 5 : f.level === "confirme" ? 3 : null);
   const gap = estimated !== null && years !== null ? estimated - years : 0;
   const must = missingMust(f.musts, ctx.cv);
   const chances = Math.max(10, (gap <= 0 ? 80 : gap <= 1 ? 60 : gap <= 2 ? 40 : 20) - (must ? 30 : 0));
@@ -150,6 +152,11 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
   if (must && (level === "coeur" || level === "solide")) {
     level = "tremplin";
     watch.push(`Prérequis que ton profil ne montre pas : « ${must} »`);
+  }
+
+  if (wished !== null && years !== null && wished - years >= 2 && level !== "ecartee") {
+    level = "tremplin";
+    watch.push(`${wished} ans d'expérience souhaités, pas exigés : tente ta chance si tes missions s'en rapprochent.`);
   }
 
   const parts = [
@@ -168,7 +175,7 @@ export function ruleJudgement(offer: { title: string; experience_min_years: numb
     missions: [],
     salary: null,
     experience_asked: null,
-    experience_years: offer.experience_min_years === null ? f.years : null,
+    experience_years: offer.experience_min_years === null ? asked : null,
     contract_found: null,
     company_product: null,
     skills: null,

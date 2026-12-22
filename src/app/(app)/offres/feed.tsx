@@ -548,6 +548,8 @@ function SetAside({ items, loading, more, searching, onMore, onOpen }: { items: 
                   <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${kind.tone}`}>{kind.label}</span>
                   <span className="line-clamp-2 text-muted">{kind.reason}</span>
                 </span>
+                {/* Set aside for experience: the sentence that says so, to judge for oneself. */}
+                {kind.label === "Expérience" && i.offer.experience_quote && <span className="line-clamp-2 text-[13.5px] leading-snug">« {i.offer.experience_quote} »</span>}
               </button>
             </li>
           );

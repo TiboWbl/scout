@@ -20,6 +20,7 @@
     "alert": "tsx scripts/alert.mts",
     "demo:seed": "tsx scripts/demo-seed.mts",
     "facts": "tsx scripts/facts.mts",
+    "reread": "tsx scripts/reread.mts",
     "compare": "tsx scripts/compare.mts"
   },
   "dependencies": {

@@ -32,6 +32,13 @@ describe("tri par règles", () => {
     expect(j.level).toBe("ecartee");
     expect(j.excluded_reason).toMatch(/Business Developer/);
   });
+  it("des années souhaitées, pas exigées : l'offre reste, à tenter, et le dit", () => {
+    const wish = { ...offer("Product Manager"), experience_quote: "You have 3+ years of experience in product management" };
+    const j = ruleJudgement(wish, facts({ level: "confirme", years: 3 }), false, ctx);
+    expect(j.level).toBe("tremplin");
+    expect(j.experience_years).toBeNull();
+    expect(j.watch[0]).toMatch(/^3 ans d'expérience souhaités, pas exigés/);
+  });
   it("une passerelle est un tremplin", () => {
     expect(ruleJudgement(offer("Product Owner"), facts({ job: "Product Owner" }), false, ctx).level).toBe("tremplin");
   });

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { detectExperienceYears } from "@/lib/domain/signals";
+import { detectExperienceYears, detectWishedYears } from "@/lib/domain/signals";
 import type { LlmProvider } from "@/lib/llm";
 import { checkedSkills, focusedExcerpt, isCompanyWide, type Skill } from "./judge";
 
@@ -73,7 +73,9 @@ export function checkedFacts(raw: unknown, description: string): OfferFacts | nu
   const inText = (q: string | null) => Boolean(q && q.length >= 8 && text.includes(squash(q)));
   const level = (["junior", "confirme", "senior"] as const).find((l) => fold(f.niveau ?? "").startsWith(l.slice(0, 5))) ?? null;
   // Years only with their sentence, read again by the rules ("3 ans d'expérience minimum").
-  const years = inText(f.citation_annees) ? detectExperienceYears(f.citation_annees!) : null;
+  // Years only wished for ("Preferred experience") are not asked.
+  const cited = inText(f.citation_annees) ? detectExperienceYears(f.citation_annees!) : null;
+  const years = cited !== null && cited === detectWishedYears(description) ? null : cited;
   const beginners = (f.debutant === true || f.debutant === "true") && /debutant|jeune diplome|premiere experience|sans experience|graduate|entry level|no experience|junior/.test(text);
   const musts = (f.prerequis ?? [])
     .map((p) => ({ quote: (p.citation ?? "").replace(/^[\s«"“]+|[\s»"”.]+$/g, ""), kind: MUST_KINDS.find((k) => fold(p.type ?? "").startsWith(k.slice(0, 5))) ?? "autre" }))

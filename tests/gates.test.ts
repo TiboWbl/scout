@@ -162,7 +162,8 @@ describe("expérience demandée lue dans l'offre", () => {
     ["Vous justifiez de 3 ans en gestion de produit digital", 3],
     ["2 à 4 ans sur un poste similaire", 2],
     ["Expérience de 3 ans minimum dans le produit", 3],
-    ["Une première expérience de 1 an est un plus", 1],
+    // A wish asks nothing.
+    ["Une première expérience de 1 an est un plus", null],
     ["3-5 years' experience in product", 3],
     ["Depuis 15 ans, nous accompagnons nos clients", null],
     ["Fondée il y a 10 ans, notre entreprise compte 200 personnes", null],
@@ -374,5 +375,38 @@ describe("niveau écrit : une première expérience d'un domaine n'est pas un po
     ["Expérience significative en gestion de produit.", "experienced"],
   ] as const)("« %s » → %s", (text, level) => {
     expect(detectExperienceLevel(text)).toBe(level);
+  });
+});
+
+describe("la phrase exacte, et ce qui n'est que souhaité", async () => {
+  const { detectExperience, detectExperienceLevel, detectWishedYears, experienceQuote, wishedYears } = await import("@/lib/domain/signals");
+  it("cite la phrase de l'annonce mot pour mot, accents compris", () => {
+    const text = "Tes missions\nConstruire la feuille de route. Animer l'équipe.\nTon profil\n• Tu as au moins 2 ans d’expérience en gestion de produit\n• Tu parles anglais";
+    expect(experienceQuote(text)).toBe("Tu as au moins 2 ans d’expérience en gestion de produit");
+    expect(experienceQuote("Vous justifiez de&#xa0;3 ans d'expérience en produit. Vous aimez écrire.")).toBe("Vous justifiez de 3 ans d'expérience en produit");
+    expect(experienceQuote("Nous cherchons une personne curieuse et rigoureuse.")).toBeNull();
+  });
+  it("coupe une phrase trop longue entre deux mots, et le montre", () => {
+    const q = experienceQuote(`Avec ${"une grande curiosité pour nos clients et ".repeat(6)}vous avez 3 ans d'expérience en produit ${"et une envie de transmettre ".repeat(10)}`)!;
+    expect(q.length).toBeLessThan(190);
+    expect(q).toMatch(/^… .*3 ans d'expérience.* …$/);
+  });
+  it("une expérience souhaitée n'est pas exigée", () => {
+    const wish = "About you\nPreferred experience\nYou're a great match if:\n• You have 3+ years of experience in product management";
+    expect(detectExperience(wish)).toEqual({ min: null, max: null });
+    expect(detectWishedYears(wish)).toBe(3);
+    expect(wishedYears({ experience_min_years: null, experience_level: null, experience_quote: experienceQuote(wish) })).toBe(3);
+    expect(detectExperience("1+ years of B2B SaaS experience preferred").min).toBeNull();
+    expect(detectExperience("Idéalement 3 ans d'expérience en agence").min).toBeNull();
+  });
+  it("une exigence reste ferme, même sous une rubrique « Les plus » ou suivie d'un souhait", () => {
+    expect(detectExperience("Les plus\nVous avez au moins 5 ans d'expérience en conduite de travaux").min).toBe(5);
+    expect(detectExperience("Nice to have\nAnglais\nRequirements\n5+ years of experience in product").min).toBe(5);
+    expect(detectExperience("3 ans d'expérience en produit, SQL est un plus").min).toBe(3);
+    expect(detectExperience("7+ years of field sales experience (data technology preferred)").min).toBe(7);
+  });
+  it("les collègues expérimentés ne sont pas une demande", () => {
+    expect(detectExperienceLevel("You will work with experienced PMs and engineers.")).toBeNull();
+    expect(detectExperienceLevel("We are looking for an experienced PM.")).toBe("experienced");
   });
 });
